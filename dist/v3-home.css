@@ -311,7 +311,7 @@
 .v3-season-item p { font: 400 0.68rem/1.4 var(--v3-sans); color: var(--v3-ink-muted); margin: 0; }
 .v3-season-reveal { text-align: center; margin-top: clamp(28px, 4vw, 48px); }
 .v3-season-reveal .v3-season-fragrance { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 3vw, 48px); min-height: 180px; }
-.v3-season-fragrance img { width: clamp(100px, 14vw, 180px); filter: drop-shadow(0 12px 40px rgba(0,0,0,0.15)); transition: opacity .4s; }
+.v3-season-fragrance img { width: clamp(100px, 14vw, 180px); height: auto; filter: drop-shadow(0 12px 40px rgba(0,0,0,0.15)); transition: opacity .4s; }
 .v3-season-fragrance-info { text-align: left; }
 .v3-season-fragrance-info h4 { font: 400 clamp(1.2rem, 2vw, 1.7rem)/1.1 var(--v3-serif); color: var(--v3-ink); margin: 0 0 8px; }
 .v3-season-fragrance-info p { font: 400 0.82rem/1.6 var(--v3-sans); color: var(--v3-ink-body); max-width: 34ch; margin: 0 0 14px; }
@@ -337,7 +337,7 @@
 .v3-featured .v3-btn { background: #fff; color: var(--v3-charcoal); }
 .v3-featured .v3-btn:hover { background: var(--v3-parchment); }
 .v3-featured-product { position: absolute; right: 8%; bottom: 0; width: clamp(180px, 20vw, 280px); z-index: 2; filter: drop-shadow(0 20px 60px rgba(0,0,0,0.4)); }
-.v3-featured-product img { width: 100%; }
+.v3-featured-product img { width: 100%; height: auto; }
 
 /* ════════════════════════════════════════════════════
    BRAND STORY — Merged editorial + craft + philosophy
@@ -501,6 +501,7 @@
 }
 .v3-ft-brand img {
   width: min(220px, 60%);
+  height: auto;
   filter: none;
   margin-bottom: 14px;
 }
@@ -922,7 +923,7 @@
   .v3-ft-tagline span { font-size: clamp(0.42rem, 1.4vw, 0.55rem); letter-spacing: 0.16em; }
   .v3-ft-main { grid-template-columns: 1fr; gap: 0; padding: clamp(18px, 4vw, 28px) var(--v3-gutter) clamp(16px, 3.5vw, 26px); }
   .v3-ft-brand { grid-column: span 1; margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(229,195,139,0.15); }
-  .v3-ft-brand img { width: min(140px, 45%); margin-bottom: 8px; }
+  .v3-ft-brand img { width: min(140px, 45%); height: auto; margin-bottom: 8px; }
   .v3-ft-brand-copy { font-size: 0.72rem; margin-bottom: 10px; }
   .v3-ft-social a { width: 30px; height: 30px; font-size: 0.72rem; }
   .v3-ft-newsletter { grid-column: span 1; }
@@ -1627,6 +1628,7 @@
 }
 .tsr-popup-visual-logo {
   width: 160px;
+  height: auto;
   margin-bottom: 14px;
   filter: brightness(0) saturate(100%) invert(48%) sepia(80%) saturate(450%) hue-rotate(15deg) brightness(85%);
 }
