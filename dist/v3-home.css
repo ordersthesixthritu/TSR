@@ -350,7 +350,7 @@
 .v3-story-text h2 { font: 300 clamp(1.8rem, 3.2vw, 2.8rem)/1.1 var(--v3-serif); color: var(--v3-ink); margin: 0 0 20px; }
 .v3-story-text .v3-body { margin-bottom: 20px; max-width: 46ch; }
 .v3-story-img { position: relative; }
-.v3-story-img img { width: 100%; aspect-ratio: 4/5; object-fit: cover; }
+.v3-story-img img { width: 100%; height: auto; aspect-ratio: 4/5; object-fit: cover; }
 .v3-story-img::after { content: ''; position: absolute; bottom: -12px; right: -12px; width: 55%; height: 35%; border: 1px solid var(--v3-gold); opacity: 0.2; pointer-events: none; }
 .v3-story-pillars { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(20px, 2.5vw, 40px); margin-top: clamp(36px, 5vw, 64px); padding-top: clamp(36px, 5vw, 64px); border-top: 1px solid rgba(162,125,78,0.15); }
 .v3-story-pillar { padding-top: 16px; border-top: 1px solid rgba(162,125,78,0.3); }
