@@ -1310,6 +1310,16 @@
   font-size: .75rem;
   color: #888;
 }
+.tsr-pay-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  pointer-events: none;
+  border-color: #ddd !important;
+}
+.tsr-pay-disabled .tsr-pay-label small {
+  color: #c0392b;
+  font-weight: 500;
+}
 .tsr-checkout-submit {
   width: 100%;
   padding: 14px;
