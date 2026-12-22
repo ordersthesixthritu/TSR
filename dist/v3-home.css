@@ -111,7 +111,7 @@
   gap: 12px;
 }
 .hdr-row1 .brand-v3 { flex-shrink: 0; margin: 0 !important; padding: 0 !important; }
-.hdr-row1 .brand-v3 img { height: clamp(36px, 4.5vw, 48px) !important; width: auto !important; filter: brightness(0) saturate(100%) invert(48%) sepia(80%) saturate(450%) hue-rotate(15deg) brightness(85%); }
+.hdr-row1 .brand-v3 img { height: clamp(36px, 4.5vw, 48px) !important; width: auto !important; filter: none; }
 .hdr-row1-right {
   flex: 1;
   display: flex;
@@ -175,7 +175,7 @@
 }
 .header-glass .hdr-nav .header-nav-link,
 .header-glass .hdr-row1 .icon-btn { color: #fff !important; }
-.header-glass .brand-v3 img { filter: brightness(0) saturate(100%) invert(48%) sepia(80%) saturate(450%) hue-rotate(15deg) brightness(85%) !important; transition: filter .4s; }
+.header-glass .brand-v3 img { filter: none !important; transition: filter .4s; }
 .header-glass .header-count { background: var(--v3-gold); color: #fff; }
 .header-glass.is-scrolled {
   background: rgba(255,255,255,0.97) !important;
@@ -184,7 +184,7 @@
 }
 .header-glass.is-scrolled .hdr-nav .header-nav-link,
 .header-glass.is-scrolled .hdr-row1 .icon-btn { color: var(--v3-ink) !important; }
-.header-glass.is-scrolled .brand-v3 img { filter: brightness(0) saturate(100%) invert(48%) sepia(80%) saturate(450%) hue-rotate(15deg) brightness(85%) !important; }
+.header-glass.is-scrolled .brand-v3 img { filter: none !important; }
 .header-glass.is-scrolled .header-count { background: var(--v3-charcoal); }
 .header-glass + .announce-v3,
 .header-glass ~ .announce-v3 { display: none !important; }
@@ -1640,7 +1640,7 @@
   width: 160px;
   height: auto;
   margin-bottom: 14px;
-  filter: brightness(0) saturate(100%) invert(48%) sepia(80%) saturate(450%) hue-rotate(15deg) brightness(85%);
+  filter: none;
 }
 .tsr-popup-visual-tag {
   font: 400 .85rem/1 var(--v3-serif, 'Cormorant Garamond', serif);
@@ -2076,7 +2076,7 @@
 }
 .about-sixth {
   padding: 28px;
-  border: 2px solid var(--v3-gold, #a27d4e);
+  border: none;
   display: inline-block;
 }
 .about-sixth span {
