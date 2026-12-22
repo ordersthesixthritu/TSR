@@ -1210,7 +1210,7 @@ body.cart-open {
     padding: 14px 16px 0;
   }
 
-  .product-summary .crumb { font-size: 0.58rem; margin-bottom: 6px; }
+  .product-summary .crumb { font-size: 0.65rem; margin-bottom: 6px; }
 
   .product-summary h1.display {
     font-size: clamp(1.4rem, 5.5vw, 1.8rem);
@@ -1229,7 +1229,7 @@ body.cart-open {
   }
 
   .product-summary .pdp-character { font-size: 0.85rem; margin-bottom: 4px; }
-  .pdp-gender { font-size: 0.52rem; padding: 3px 9px; margin-bottom: 8px; }
+  .pdp-gender { font-size: 0.6rem; padding: 3px 9px; margin-bottom: 8px; }
 
   .pdp-fragrance-profile {
     flex-direction: column;
@@ -1332,11 +1332,11 @@ body.cart-open {
   .cart-item-details .qty { height: 28px; }
   .cart-item-details .qty button { width: 26px; font-size: 0.78rem; }
   .cart-item-details .qty span { width: 22px; font-size: 0.74rem; }
-  .cart-item .remove { right: 14px; font-size: 0.58rem; }
+  .cart-item .remove { right: 14px; font-size: 0.65rem; }
 
   .cart-coupon { padding: 0 14px 10px; gap: 6px; }
   .cart-coupon input { height: 34px; padding: 0 10px; font-size: 0.64rem; }
-  .cart-coupon button { height: 34px; padding: 0 12px; font-size: 0.56rem; }
+  .cart-coupon button { height: 34px; padding: 0 12px; font-size: 0.62rem; }
   .cart-coupon-msg { padding: 6px 14px 10px; font-size: 11px; }
 
   .cart-summary { padding: 10px 14px 4px; }
