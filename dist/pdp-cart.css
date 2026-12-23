@@ -1535,6 +1535,16 @@ body.cart-open {
   display: block;
   margin-top: 2px;
 }
+.auto-combo-banner.coupon-better {
+  border-left-color: #2a7d4e;
+  background: linear-gradient(135deg, #f0faf4, #e8f5ec);
+}
+.auto-combo-banner.coupon-better .auto-combo-icon {
+  color: #2a7d4e;
+}
+.auto-combo-banner.coupon-better .auto-combo-text strong {
+  color: #2a7d4e;
+}
 .auto-combo-btn {
   background: #a27d4e;
   color: #fff;
