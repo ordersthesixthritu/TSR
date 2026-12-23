@@ -44,7 +44,7 @@ async function validateCombos(comboSelections) {
 
   for (const sel of comboSelections) {
     const offer = await db.prepare(
-      'SELECT * FROM offers WHERE id = ? AND active = 1 AND type = ? AND starts_at <= ? AND ends_at >= ?'
+      'SELECT * FROM offers WHERE id = ? AND active = 1 AND type = ? AND (starts_at IS NULL OR starts_at <= ?) AND (ends_at IS NULL OR ends_at >= ?)'
     ).get(sel.offerId, 'combo', now, now);
     if (!offer) return null;
 

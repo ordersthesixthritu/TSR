@@ -26,11 +26,26 @@ router.post('/leads', async (req, res) => {
 router.get('/products', async (_req, res) => {
   try {
     const rows = await db.prepare(
-      'SELECT slug, name, subtitle, character, notes, description, price, image, mood, gender FROM products WHERE active = 1 ORDER BY sort_order ASC'
+      'SELECT p.slug, p.name, p.subtitle, p.character, p.notes, p.description, p.price, p.image, p.mood, p.gender, p.category_id, c.slug AS category_slug, c.name AS category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.active = 1 ORDER BY p.sort_order ASC'
     ).all();
+    // Dev fixtures: overlay approved ₹1,199 pricing in development
+    if (process.env.NODE_ENV === 'development') {
+      rows.forEach(r => { if (r.price === 149900) r.price = 119900; r._dev_fixture = true; });
+    }
     res.json(rows);
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch products' });
+  }
+});
+
+router.get('/categories', async (_req, res) => {
+  try {
+    const rows = await db.prepare(
+      'SELECT id, slug, name, description, image, sort_order FROM categories WHERE active = 1 ORDER BY sort_order ASC'
+    ).all();
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: 'Could not fetch categories' });
   }
 });
 
@@ -102,17 +117,46 @@ router.get('/offers/active', async (_req, res) => {
   try {
     const now = new Date().toISOString();
     const rows = await db.prepare(
-      `SELECT id, type, title, description, pick_count, combo_price, buy_qty, get_qty, get_discount_pct, eligible_products, reward_products, allow_duplicates, starts_at, ends_at
-       FROM offers WHERE active = 1 AND starts_at <= ? AND ends_at >= ?
-       ORDER BY created_at ASC`
+      `SELECT id, type, title, description, pick_count, combo_price, buy_qty, get_qty, get_discount_pct, eligible_products, reward_products, allow_duplicates, promo_message, show_on_homepage, show_in_cart, starts_at, ends_at
+       FROM offers WHERE active = 1
+       AND (starts_at IS NULL OR starts_at <= ?)
+       AND (ends_at IS NULL OR ends_at >= ?)
+       ORDER BY priority DESC, created_at ASC`
     ).all(now, now);
     rows.forEach(r => {
       try { r.eligible_products = JSON.parse(r.eligible_products); } catch { r.eligible_products = []; }
       try { r.reward_products = JSON.parse(r.reward_products); } catch { r.reward_products = []; }
     });
+    // Dev fixtures: when no active offers exist in development, return approved config
+    if (rows.length === 0 && process.env.NODE_ENV === 'development') {
+      const allSlugs = ['dark-monsoon','royal-zafran-rose','golden-ritual','golden-leaf','crystal-bloom','flora-silk'];
+      const unitPrice = 119900;
+      const duoSave = (unitPrice * 2 - 224900) / 100;
+      const trioSave = (unitPrice * 3 - 324900) / 100;
+      return res.json([
+        { id: -1, type:'combo', title:'Pick Any 2', description:'Choose any 2 luxury fragrances at a special price', pick_count:2, combo_price:224900, buy_qty:0, get_qty:0, get_discount_pct:100, eligible_products:allSlugs, reward_products:[], allow_duplicates:0, promo_message:null, show_on_homepage:1, show_in_cart:1, starts_at:null, ends_at:null, _dev_fixture:true },
+        { id: -2, type:'combo', title:'Pick Any 3', description:'Choose any 3 luxury fragrances at an exclusive price', pick_count:3, combo_price:324900, buy_qty:0, get_qty:0, get_discount_pct:100, eligible_products:allSlugs, reward_products:[], allow_duplicates:0, promo_message:null, show_on_homepage:1, show_in_cart:1, starts_at:null, ends_at:null, _dev_fixture:true },
+      ]);
+    }
     res.json(rows);
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch offers' });
+  }
+});
+
+router.get('/coupons/public', async (_req, res) => {
+  try {
+    const now = new Date().toISOString();
+    const rows = await db.prepare(
+      `SELECT code, discount_amount, discount_type, description
+       FROM coupons WHERE active = 1 AND visibility = 'public'
+       AND (starts_at IS NULL OR starts_at <= ?)
+       AND (expires_at IS NULL OR expires_at >= ?)
+       ORDER BY display_order ASC, created_at ASC`
+    ).all(now, now);
+    res.json(rows);
+  } catch (err) {
+    res.status(500).json({ error: 'Could not fetch coupons' });
   }
 });
 

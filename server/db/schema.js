@@ -25,6 +25,20 @@ export async function initDatabase() {
   `);
 
   await db.exec(`
+    CREATE TABLE IF NOT EXISTS categories (
+      id SERIAL PRIMARY KEY,
+      slug TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      image TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  await db.exec(`
     CREATE TABLE IF NOT EXISTS products (
       id SERIAL PRIMARY KEY,
       slug TEXT UNIQUE NOT NULL,
@@ -37,6 +51,7 @@ export async function initDatabase() {
       image TEXT NOT NULL DEFAULT '',
       mood TEXT NOT NULL DEFAULT '',
       gender TEXT NOT NULL DEFAULT '',
+      category_id INTEGER REFERENCES categories(id),
       active INTEGER NOT NULL DEFAULT 1,
       sort_order INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -85,7 +100,14 @@ export async function initDatabase() {
       min_cart INTEGER NOT NULL DEFAULT 0,
       max_uses INTEGER NOT NULL DEFAULT 0,
       current_uses INTEGER NOT NULL DEFAULT 0,
+      per_customer_limit INTEGER NOT NULL DEFAULT 0,
+      eligible_products TEXT NOT NULL DEFAULT '[]',
+      excluded_products TEXT NOT NULL DEFAULT '[]',
+      visibility TEXT NOT NULL DEFAULT 'hidden' CHECK(visibility IN ('public','hidden')),
+      description TEXT NOT NULL DEFAULT '',
+      display_order INTEGER NOT NULL DEFAULT 0,
       active INTEGER NOT NULL DEFAULT 1,
+      starts_at TIMESTAMPTZ,
       expires_at TIMESTAMPTZ,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
@@ -256,6 +278,10 @@ export async function initDatabase() {
       stackable INTEGER NOT NULL DEFAULT 0,
       max_uses INTEGER NOT NULL DEFAULT 0,
       current_uses INTEGER NOT NULL DEFAULT 0,
+      priority INTEGER NOT NULL DEFAULT 0,
+      promo_message TEXT NOT NULL DEFAULT '',
+      show_on_homepage INTEGER NOT NULL DEFAULT 1,
+      show_in_cart INTEGER NOT NULL DEFAULT 1,
       active INTEGER NOT NULL DEFAULT 0,
       starts_at TIMESTAMPTZ,
       ends_at TIMESTAMPTZ,
@@ -268,6 +294,7 @@ export async function initDatabase() {
   await seedProducts();
   await seedCoupons();
   await seedOffers();
+  await seedCategories();
 }
 
 async function seedAdmin() {
@@ -290,12 +317,12 @@ async function seedProducts() {
   if (existing) return;
 
   const products = [
-    ['dark-monsoon', 'Dark Monsoon', 'The Power After the Storm', 'Deep • Earthy • Mysterious', 'Amber • Agar Wood Oil • Suede', 'Deep, atmospheric and quietly commanding. Dark Monsoon captures the feeling of rain settling into the earth — where freshness meets depth and oud leaves behind a powerful, lingering presence.', 149900, '/products/dark Monsoon.png', 'bold', 'Male', 1],
-    ['royal-zafran-rose', 'Royal Zafran Rose', 'A Royal Evening Ritual', 'Rich • Floral • Opulent', 'Bergamot • Saffron Pure • Saffron Musk', 'Opulent and regal. Royal Zafran Rose pairs the warmth of Indian saffron with the depth of heritage rose — a fragrance that lingers like a rich evening melody.', 149900, '/products/royal zefran rose.png', 'warm', 'Unisex', 2],
-    ['golden-ritual', 'Golden Ritual', 'The Evening You Deserve', 'Warm • Sensual • Enveloping', 'Tea • Jasmine • Vanilla', 'Warm, enveloping and deeply personal. Golden Ritual captures the feeling of a perfect evening — where amber and vanilla meet sandalwood in a quiet celebration of presence.', 149900, '/products/golden ritual.png', 'warm', 'Unisex', 3],
-    ['golden-leaf', 'Golden Leaf', 'The Brightness of a New Day', 'Bright • Fresh • Uplifting', 'Bergamot • Agarwood • Tonka Bean', 'Bright, optimistic and effortlessly uplifting. Golden Leaf captures the clarity of morning light — where citrus freshness meets green tea and settles into a grounded vetiver base.', 149900, '/products/golden leaf.png', 'fresh', 'Male', 4],
-    ['crystal-bloom', 'Crystal Bloom', 'The Clarity of Morning Light', 'Clean • Luminous • Airy', 'Sea Water • Jasmine • Cedar', 'Clean, luminous and quietly beautiful. Crystal Bloom captures the first light of morning — where white florals meet a delicate dewdrop freshness and settle into a soft, lasting musk.', 149900, '/products/crystal bloom.png', 'fresh', 'Male', 5],
-    ['flora-silk', 'Flora Silk', 'Where Softness Meets Strength', 'Soft • Floral • Graceful', 'Bergamot • Rose • Musk', 'Soft, graceful and quietly confident. Flora Silk weaves jasmine and peony into a delicate bouquet — a fragrance that feels like wearing silk against the skin.', 149900, '/products/flora silk.png', 'floral', 'Female', 6],
+    ['dark-monsoon', 'Dark Monsoon', 'The Power After the Storm', 'Deep • Earthy • Mysterious', 'Amber • Agar Wood Oil • Suede', 'Deep, atmospheric and quietly commanding. Dark Monsoon captures the feeling of rain settling into the earth — where freshness meets depth and oud leaves behind a powerful, lingering presence.', 119900, '/products/dark Monsoon.png', 'bold', 'Male', 1],
+    ['royal-zafran-rose', 'Royal Zafran Rose', 'A Royal Evening Ritual', 'Rich • Floral • Opulent', 'Bergamot • Saffron Pure • Saffron Musk', 'Opulent and regal. Royal Zafran Rose pairs the warmth of Indian saffron with the depth of heritage rose — a fragrance that lingers like a rich evening melody.', 119900, '/products/royal zefran rose.png', 'warm', 'Unisex', 2],
+    ['golden-ritual', 'Golden Ritual', 'The Evening You Deserve', 'Warm • Sensual • Enveloping', 'Tea • Jasmine • Vanilla', 'Warm, enveloping and deeply personal. Golden Ritual captures the feeling of a perfect evening — where amber and vanilla meet sandalwood in a quiet celebration of presence.', 119900, '/products/golden ritual.png', 'warm', 'Unisex', 3],
+    ['golden-leaf', 'Golden Leaf', 'The Brightness of a New Day', 'Bright • Fresh • Uplifting', 'Bergamot • Agarwood • Tonka Bean', 'Bright, optimistic and effortlessly uplifting. Golden Leaf captures the clarity of morning light — where citrus freshness meets green tea and settles into a grounded vetiver base.', 119900, '/products/golden leaf.png', 'fresh', 'Male', 4],
+    ['crystal-bloom', 'Crystal Bloom', 'The Clarity of Morning Light', 'Clean • Luminous • Airy', 'Sea Water • Jasmine • Cedar', 'Clean, luminous and quietly beautiful. Crystal Bloom captures the first light of morning — where white florals meet a delicate dewdrop freshness and settle into a soft, lasting musk.', 119900, '/products/crystal bloom.png', 'fresh', 'Male', 5],
+    ['flora-silk', 'Flora Silk', 'Where Softness Meets Strength', 'Soft • Floral • Graceful', 'Bergamot • Rose • Musk', 'Soft, graceful and quietly confident. Flora Silk weaves jasmine and peony into a delicate bouquet — a fragrance that feels like wearing silk against the skin.', 119900, '/products/flora silk.png', 'floral', 'Female', 6],
   ];
 
   for (const p of products) {
@@ -307,80 +334,150 @@ async function seedProducts() {
 }
 
 async function runMigrations() {
-  try {
-    const colCheck = await db.prepare(
-      "SELECT column_name FROM information_schema.columns WHERE table_name = 'coupons' AND column_name = 'discount_type'"
-    ).get();
-    if (!colCheck) {
-      await db.exec("ALTER TABLE coupons ADD COLUMN discount_type TEXT NOT NULL DEFAULT 'fixed'");
-      await db.exec("ALTER TABLE coupons ADD COLUMN max_discount INTEGER NOT NULL DEFAULT 0");
-      console.log('Migration: added discount_type and max_discount to coupons');
-    }
-  } catch (err) {
-    console.error('Migration error:', err.message);
+  // Create migration tracking table
+  await db.exec(`
+    CREATE TABLE IF NOT EXISTS _migrations (
+      id SERIAL PRIMARY KEY,
+      name TEXT UNIQUE NOT NULL,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+
+  async function hasMigration(name) {
+    const row = await db.prepare('SELECT id FROM _migrations WHERE name = ?').get(name);
+    return !!row;
   }
-  try {
-    const genderCheck = await db.prepare(
-      "SELECT column_name FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'gender'"
-    ).get();
-    if (!genderCheck) {
-      await db.exec("ALTER TABLE products ADD COLUMN gender TEXT NOT NULL DEFAULT ''");
-      await db.exec("UPDATE products SET gender = 'Male' WHERE slug IN ('dark-monsoon', 'golden-leaf', 'crystal-bloom')");
-      await db.exec("UPDATE products SET gender = 'Female' WHERE slug = 'flora-silk'");
-      await db.exec("UPDATE products SET gender = 'Unisex' WHERE slug IN ('royal-zafran-rose', 'golden-ritual')");
-      console.log('Migration: added gender column to products');
-    }
-  } catch (err) {
-    console.error('Migration error (gender):', err.message);
+  async function markMigration(name) {
+    await db.prepare('INSERT INTO _migrations (name) VALUES (?)').run(name);
   }
-  try {
-    const offersCheck = await db.prepare(
-      "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename = 'offers'"
-    ).get();
-    if (!offersCheck) {
-      await db.exec(`
-        CREATE TABLE IF NOT EXISTS offers (
-          id SERIAL PRIMARY KEY,
-          type TEXT NOT NULL DEFAULT 'combo',
-          title TEXT NOT NULL DEFAULT '',
-          description TEXT NOT NULL DEFAULT '',
-          pick_count INTEGER NOT NULL DEFAULT 2,
-          combo_price INTEGER NOT NULL DEFAULT 0,
-          buy_qty INTEGER NOT NULL DEFAULT 0,
-          get_qty INTEGER NOT NULL DEFAULT 0,
-          get_discount_pct INTEGER NOT NULL DEFAULT 100,
-          eligible_products TEXT NOT NULL DEFAULT '[]',
-          reward_products TEXT NOT NULL DEFAULT '[]',
-          allow_duplicates INTEGER NOT NULL DEFAULT 1,
-          stackable INTEGER NOT NULL DEFAULT 0,
-          max_uses INTEGER NOT NULL DEFAULT 0,
-          current_uses INTEGER NOT NULL DEFAULT 0,
-          active INTEGER NOT NULL DEFAULT 0,
-          starts_at TIMESTAMPTZ,
-          ends_at TIMESTAMPTZ,
-          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        )
-      `);
-      console.log('Migration: created offers table');
+
+  const migrations = [
+    { name: '001_coupon_discount_type', fn: async () => {
+      const colCheck = await db.prepare("SELECT column_name FROM information_schema.columns WHERE table_name = 'coupons' AND column_name = 'discount_type'").get();
+      if (!colCheck) {
+        await db.exec("ALTER TABLE coupons ADD COLUMN discount_type TEXT NOT NULL DEFAULT 'fixed'");
+        await db.exec("ALTER TABLE coupons ADD COLUMN max_discount INTEGER NOT NULL DEFAULT 0");
+      }
+    }},
+    { name: '002_products_gender', fn: async () => {
+      const genderCheck = await db.prepare("SELECT column_name FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'gender'").get();
+      if (!genderCheck) {
+        await db.exec("ALTER TABLE products ADD COLUMN gender TEXT NOT NULL DEFAULT ''");
+        await db.exec("UPDATE products SET gender = 'Male' WHERE slug IN ('dark-monsoon', 'golden-leaf', 'crystal-bloom')");
+        await db.exec("UPDATE products SET gender = 'Female' WHERE slug = 'flora-silk'");
+        await db.exec("UPDATE products SET gender = 'Unisex' WHERE slug IN ('royal-zafran-rose', 'golden-ritual')");
+      }
+    }},
+    { name: '003_create_offers_table', fn: async () => {
+      const offersCheck = await db.prepare("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename = 'offers'").get();
+      if (!offersCheck) {
+        await db.exec(`
+          CREATE TABLE IF NOT EXISTS offers (
+            id SERIAL PRIMARY KEY, type TEXT NOT NULL DEFAULT 'combo', title TEXT NOT NULL DEFAULT '',
+            description TEXT NOT NULL DEFAULT '', pick_count INTEGER NOT NULL DEFAULT 2,
+            combo_price INTEGER NOT NULL DEFAULT 0, buy_qty INTEGER NOT NULL DEFAULT 0,
+            get_qty INTEGER NOT NULL DEFAULT 0, get_discount_pct INTEGER NOT NULL DEFAULT 100,
+            eligible_products TEXT NOT NULL DEFAULT '[]', reward_products TEXT NOT NULL DEFAULT '[]',
+            allow_duplicates INTEGER NOT NULL DEFAULT 1, stackable INTEGER NOT NULL DEFAULT 0,
+            max_uses INTEGER NOT NULL DEFAULT 0, current_uses INTEGER NOT NULL DEFAULT 0,
+            priority INTEGER NOT NULL DEFAULT 0, promo_message TEXT NOT NULL DEFAULT '',
+            show_on_homepage INTEGER NOT NULL DEFAULT 1, show_in_cart INTEGER NOT NULL DEFAULT 1,
+            active INTEGER NOT NULL DEFAULT 0, starts_at TIMESTAMPTZ, ends_at TIMESTAMPTZ,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
+      }
+    }},
+    { name: '004_coupons_starts_at', fn: async () => {
+      const startsAtCheck = await db.prepare("SELECT column_name FROM information_schema.columns WHERE table_name = 'coupons' AND column_name = 'starts_at'").get();
+      if (!startsAtCheck) await db.exec("ALTER TABLE coupons ADD COLUMN starts_at TIMESTAMPTZ");
+    }},
+    { name: '005_create_categories_table', fn: async () => {
+      const catCheck = await db.prepare("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename = 'categories'").get();
+      if (!catCheck) {
+        await db.exec(`
+          CREATE TABLE IF NOT EXISTS categories (
+            id SERIAL PRIMARY KEY, slug TEXT UNIQUE NOT NULL, name TEXT NOT NULL,
+            description TEXT NOT NULL DEFAULT '', image TEXT NOT NULL DEFAULT '',
+            sort_order INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `);
+      }
+    }},
+    { name: '006_products_category_id', fn: async () => {
+      const catIdCheck = await db.prepare("SELECT column_name FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'category_id'").get();
+      if (!catIdCheck) await db.exec("ALTER TABLE products ADD COLUMN category_id INTEGER REFERENCES categories(id)");
+    }},
+    { name: '007_coupon_extensions', fn: async () => {
+      const pcCheck = await db.prepare("SELECT column_name FROM information_schema.columns WHERE table_name = 'coupons' AND column_name = 'per_customer_limit'").get();
+      if (!pcCheck) {
+        await db.exec("ALTER TABLE coupons ADD COLUMN per_customer_limit INTEGER NOT NULL DEFAULT 0");
+        await db.exec("ALTER TABLE coupons ADD COLUMN eligible_products TEXT NOT NULL DEFAULT '[]'");
+        await db.exec("ALTER TABLE coupons ADD COLUMN excluded_products TEXT NOT NULL DEFAULT '[]'");
+        await db.exec("ALTER TABLE coupons ADD COLUMN visibility TEXT NOT NULL DEFAULT 'hidden'");
+        await db.exec("ALTER TABLE coupons ADD COLUMN display_order INTEGER NOT NULL DEFAULT 0");
+      }
+    }},
+    { name: '008_offer_extensions', fn: async () => {
+      const prioCheck = await db.prepare("SELECT column_name FROM information_schema.columns WHERE table_name = 'offers' AND column_name = 'priority'").get();
+      if (!prioCheck) {
+        await db.exec("ALTER TABLE offers ADD COLUMN priority INTEGER NOT NULL DEFAULT 0");
+        await db.exec("ALTER TABLE offers ADD COLUMN promo_message TEXT NOT NULL DEFAULT ''");
+        await db.exec("ALTER TABLE offers ADD COLUMN show_on_homepage INTEGER NOT NULL DEFAULT 1");
+        await db.exec("ALTER TABLE offers ADD COLUMN show_in_cart INTEGER NOT NULL DEFAULT 1");
+      }
+    }},
+    { name: '009_coupons_description', fn: async () => {
+      const descCheck = await db.prepare("SELECT column_name FROM information_schema.columns WHERE table_name = 'coupons' AND column_name = 'description'").get();
+      if (!descCheck) await db.exec("ALTER TABLE coupons ADD COLUMN description TEXT NOT NULL DEFAULT ''");
+    }},
+    { name: '010_tsr200_public_visibility', fn: async () => {
+      const tsr200Check = await db.prepare("SELECT id, visibility FROM coupons WHERE code = 'TSR200' LIMIT 1").get();
+      if (tsr200Check && tsr200Check.visibility !== 'public') {
+        await db.prepare("UPDATE coupons SET visibility = 'public', description = '₹200 off on orders above ₹1,499' WHERE code = 'TSR200'").run();
+      }
+    }},
+    // --- COMMERCIAL PRICING MIGRATIONS (deferred — only run with RUN_PRICING_MIGRATIONS=1) ---
+    { name: '011_product_prices_1499_to_1199', pricing: true, fn: async () => {
+      const priceCheck = await db.prepare('SELECT price FROM products WHERE slug = ? LIMIT 1').get('dark-monsoon');
+      if (priceCheck && priceCheck.price === 149900) {
+        await db.prepare('UPDATE products SET price = ?, updated_at = NOW() WHERE price = ?').run(119900, 149900);
+      }
+    }},
+    { name: '012_offer_prices_and_dates_v2', pricing: true, fn: async () => {
+      // Update Duo: price ₹2,599 → ₹2,249, clear expired dates
+      await db.prepare(
+        "UPDATE offers SET combo_price = 224900, starts_at = NULL, ends_at = NULL, active = 1, allow_duplicates = 0, updated_at = NOW() WHERE title = 'Pick Any 2' AND type = 'combo'"
+      ).run();
+      // Update Trio: price ₹3,699 → ₹3,249, clear expired dates
+      await db.prepare(
+        "UPDATE offers SET combo_price = 324900, starts_at = NULL, ends_at = NULL, active = 1, allow_duplicates = 0, updated_at = NOW() WHERE title = 'Pick Any 3' AND type = 'combo'"
+      ).run();
+    }},
+  ];
+
+  const runPricing = process.env.RUN_PRICING_MIGRATIONS === '1';
+
+  for (const m of migrations) {
+    if (await hasMigration(m.name)) continue;
+    if (m.pricing && !runPricing) {
+      console.log(`Migration deferred (pricing): ${m.name} — set RUN_PRICING_MIGRATIONS=1 to execute`);
+      continue;
     }
-  } catch (err) {
-    console.error('Migration error (offers):', err.message);
-  }
-  try {
-    const startsAtCheck = await db.prepare(
-      "SELECT column_name FROM information_schema.columns WHERE table_name = 'coupons' AND column_name = 'starts_at'"
-    ).get();
-    if (!startsAtCheck) {
-      await db.exec("ALTER TABLE coupons ADD COLUMN starts_at TIMESTAMPTZ");
-      console.log('Migration: added starts_at column to coupons');
+    try {
+      await m.fn();
+      await markMigration(m.name);
+      console.log(`Migration applied: ${m.name}`);
+    } catch (err) {
+      console.error(`Migration error (${m.name}):`, err.message);
     }
-  } catch (err) {
-    console.error('Migration error (coupons starts_at):', err.message);
   }
+
   await ensureAdmin();
   await seedCoupons();
   await seedOffers();
+  await seedCategories();
 }
 
 async function ensureAdmin() {
@@ -441,22 +538,24 @@ async function seedOffers() {
       title: 'Pick Any 2',
       description: 'Choose any 2 luxury fragrances at a special price',
       pick_count: 2,
-      combo_price: 259900,
+      combo_price: 224900,
       eligible_products: allSlugs,
       active: 1,
-      starts_at: '2026-11-04T00:00:00+05:30',
-      ends_at: '2026-11-14T23:59:59+05:30',
+      promo_message: 'Add one more for the Duo Set — save ₹149!',
+      show_on_homepage: 1,
+      show_in_cart: 1,
     },
     {
       type: 'combo',
       title: 'Pick Any 3',
       description: 'Choose any 3 luxury fragrances at an exclusive price',
       pick_count: 3,
-      combo_price: 369900,
+      combo_price: 324900,
       eligible_products: allSlugs,
       active: 1,
-      starts_at: '2026-11-04T00:00:00+05:30',
-      ends_at: '2026-11-14T23:59:59+05:30',
+      promo_message: 'Add two more for the Trio Set — save ₹234!',
+      show_on_homepage: 1,
+      show_in_cart: 1,
     },
   ];
 
@@ -471,9 +570,28 @@ async function seedOffers() {
     }
     if (dupes.length === 1) continue;
     await db.prepare(
-      `INSERT INTO offers (type, title, description, pick_count, combo_price, eligible_products, active, starts_at, ends_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(o.type, o.title, o.description, o.pick_count, o.combo_price, o.eligible_products, o.active, o.starts_at, o.ends_at);
+      `INSERT INTO offers (type, title, description, pick_count, combo_price, eligible_products, active, promo_message, show_on_homepage, show_in_cart)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(o.type, o.title, o.description, o.pick_count, o.combo_price, o.eligible_products, o.active, o.promo_message || '', o.show_on_homepage || 1, o.show_in_cart || 1);
     console.log(`Seeded offer: ${o.title}`);
   }
+}
+
+async function seedCategories() {
+  const existing = await db.prepare('SELECT id FROM categories LIMIT 1').get();
+  if (existing) return;
+
+  const categories = [
+    ['perfumes', 'Perfumes', 'Luxury Extrait de Parfum fragrances', '', 1],
+    ['attars', 'Attars', 'Traditional Indian attars', '', 2],
+    ['discovery-sets', 'Discovery Sets', 'Sample and explore our collection', '', 3],
+    ['combos', 'Combos', 'Build your own fragrance sets', '', 4],
+  ];
+
+  for (const [slug, name, description, image, sort_order] of categories) {
+    await db.prepare(
+      'INSERT INTO categories (slug, name, description, image, sort_order) VALUES (?, ?, ?, ?, ?)'
+    ).run(slug, name, description, image, sort_order);
+  }
+  console.log('Seeded 4 categories');
 }

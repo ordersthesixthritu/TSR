@@ -204,8 +204,10 @@ let currentPage = 'dashboard';
 const NAV_ITEMS = [
   { id:'dashboard',  label:'Dashboard',     icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>' },
   { id:'products',   label:'Products',      icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>' },
+  { id:'categories', label:'Categories',    icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="1.5" fill="currentColor"/><circle cx="8" cy="12" r="1.5" fill="currentColor"/><circle cx="8" cy="18" r="1.5" fill="currentColor"/></svg>' },
   { id:'orders',     label:'Orders',        icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>' },
   { id:'coupons',    label:'Coupons',       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z"/></svg>' },
+  { id:'offers',     label:'Offers',        icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v4l3 3M3 12a9 9 0 1118 0 9 9 0 01-18 0z"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/></svg>' },
   { id:'reviews',    label:'Reviews',       icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>' },
   { id:'popups',     label:'Popups',        icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 9h6v6H9z"/></svg>' },
   { id:'pages',      label:'Pages',         icon:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>' },
@@ -314,9 +316,11 @@ async function renderPage(page) {
   try {
     switch (page) {
       case 'dashboard': await renderDashboard(main); break;
-      case 'products':  await renderProducts(main); break;
-      case 'orders':    await renderOrders(main); break;
-      case 'coupons':   await renderCoupons(main); break;
+      case 'products':   await renderProducts(main); break;
+      case 'categories': await renderCategories(main); break;
+      case 'orders':     await renderOrders(main); break;
+      case 'coupons':    await renderCoupons(main); break;
+      case 'offers':     await renderOffers(main); break;
       case 'reviews':   await renderReviews(main); break;
       case 'popups':    await renderPopups(main); break;
       case 'pages':     await renderPages(main); break;
@@ -387,7 +391,7 @@ async function renderProducts(el) {
 }
 
 window.openProductModal = async function(id) {
-  let p = { name:'', slug:'', subtitle:'', character:'', notes:'', description:'', price:149900, image:'', mood:'', active:1 };
+  let p = { name:'', slug:'', subtitle:'', character:'', notes:'', description:'', price:119900, image:'', mood:'', active:1, category_id:'' };
   if (id) { try { p = await api(`/products/${id}`); } catch(e) { toast(e.message, true); return; } }
   openModal(`
     <button class="close" onclick="closeModal()">&times;</button>
@@ -404,23 +408,32 @@ window.openProductModal = async function(id) {
       <div class="form-group"><label>Notes</label><input name="notes" value="${esc(p.notes || '')}"/></div>
       <div class="form-group"><label>Description</label><textarea name="description">${esc(p.description || '')}</textarea></div>
       <div class="form-row">
-        <div class="form-group"><label>Price (paise)</label><input name="price" type="number" value="${p.price}" required/><div class="hint">149900 = ₹1,499</div></div>
+        <div class="form-group"><label>Price (paise)</label><input name="price" type="number" value="${p.price}" required/><div class="hint">119900 = ₹1,199</div></div>
         <div class="form-group"><label>Mood</label><input name="mood" value="${esc(p.mood || '')}"/></div>
       </div>
       <div class="form-group"><label>Image Path</label><input name="image" value="${esc(p.image || '')}"/></div>
-      <div class="form-group"><label>Active</label><select name="active"><option value="1" ${p.active ? 'selected' : ''}>Active</option><option value="0" ${!p.active ? 'selected' : ''}>Draft</option></select></div>
+      <div class="form-row">
+        <div class="form-group"><label>Category</label><select name="category_id" id="product-category"><option value="">— None —</option></select></div>
+        <div class="form-group"><label>Active</label><select name="active"><option value="1" ${p.active ? 'selected' : ''}>Active</option><option value="0" ${!p.active ? 'selected' : ''}>Draft</option></select></div>
+      </div>
       <div class="form-actions">
         <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
         <button type="submit" class="btn btn-primary">${id ? 'Save Changes' : 'Create Product'}</button>
       </div>
     </form>
   `);
+  try {
+    const cats = await api('/categories');
+    const sel = document.getElementById('product-category');
+    cats.forEach(c => { const opt = document.createElement('option'); opt.value = c.id; opt.textContent = c.name; if (p.category_id == c.id) opt.selected = true; sel.appendChild(opt); });
+  } catch(e) {}
   document.getElementById('product-form').onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const body = Object.fromEntries(fd);
     body.price = Number(body.price);
     body.active = Number(body.active);
+    body.category_id = body.category_id ? Number(body.category_id) : null;
     try {
       await api(id ? `/products/${id}` : '/products', { method: id ? 'PUT' : 'POST', body });
       closeModal(); toast(id ? 'Product updated.' : 'Product created.');
@@ -444,6 +457,84 @@ window.deleteProduct = async function(id) {
       await api(`/products/${id}`, { method: 'DELETE' });
       closeModal(); toast('Product deleted.');
       renderProducts(document.getElementById('main'));
+    } catch (err) { toast(err.message, true); }
+  };
+};
+
+// ── Categories ──
+async function renderCategories(el) {
+  const cats = await api('/categories');
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h3>Categories</h3><button class="btn btn-primary btn-sm" onclick="openCategoryModal()">+ Add Category</button></div>
+      ${cats.length ? `<table><thead><tr><th>Name</th><th>Slug</th><th>Products</th><th>Status</th><th>Order</th><th>Actions</th></tr></thead><tbody>
+        ${cats.map(c => `<tr>
+          <td><strong>${esc(c.name)}</strong></td>
+          <td><small style="color:#999">${esc(c.slug)}</small></td>
+          <td>—</td>
+          <td>${c.active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-neutral">Hidden</span>'}</td>
+          <td>${c.sort_order}</td>
+          <td><button class="btn-icon" onclick="openCategoryModal(${c.id})" title="Edit">&#9998;</button> <button class="btn-icon" onclick="deleteCategory(${c.id})" title="Delete" style="color:var(--danger)">&#10005;</button></td>
+        </tr>`).join('')}
+      </tbody></table>` : '<div class="empty-state"><p>No categories yet.</p><button class="btn btn-primary" onclick="openCategoryModal()">Add First Category</button></div>'}
+    </div>`;
+}
+
+window.openCategoryModal = async function(id) {
+  let c = { name:'', slug:'', description:'', image:'', sort_order:0, active:1 };
+  if (id) {
+    const cats = await api('/categories');
+    c = cats.find(x => x.id === id) || c;
+  }
+  openModal(`
+    <button class="close" onclick="closeModal()">&times;</button>
+    <h3>${id ? 'Edit' : 'Add'} Category</h3>
+    <form id="category-form">
+      <div class="form-row">
+        <div class="form-group"><label>Name</label><input name="name" value="${esc(c.name)}" required/></div>
+        <div class="form-group"><label>Slug</label><input name="slug" value="${esc(c.slug)}" required/><div class="hint">URL-safe, e.g. perfumes</div></div>
+      </div>
+      <div class="form-group"><label>Description</label><textarea name="description">${esc(c.description || '')}</textarea></div>
+      <div class="form-group"><label>Image Path</label><input name="image" value="${esc(c.image || '')}"/></div>
+      <div class="form-row">
+        <div class="form-group"><label>Sort Order</label><input name="sort_order" type="number" value="${c.sort_order}"/></div>
+        <div class="form-group"><label>Active</label><select name="active"><option value="1" ${c.active ? 'selected' : ''}>Active</option><option value="0" ${!c.active ? 'selected' : ''}>Hidden</option></select></div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">${id ? 'Save Changes' : 'Create Category'}</button>
+      </div>
+    </form>
+  `);
+  document.getElementById('category-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const body = Object.fromEntries(fd);
+    body.sort_order = Number(body.sort_order);
+    body.active = Number(body.active);
+    try {
+      await api(id ? `/categories/${id}` : '/categories', { method: id ? 'PUT' : 'POST', body });
+      closeModal(); toast(id ? 'Category updated.' : 'Category created.');
+      renderCategories(document.getElementById('main'));
+    } catch (err) { toast(err.message, true); }
+  };
+};
+
+window.deleteCategory = async function(id) {
+  openModal(`
+    <button class="close" onclick="closeModal()">&times;</button>
+    <h3>Delete Category</h3>
+    <p style="margin-bottom:20px">Are you sure? Products in this category will become uncategorised.</p>
+    <div class="form-actions">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-danger" id="confirm-delete">Delete</button>
+    </div>
+  `);
+  document.getElementById('confirm-delete').onclick = async () => {
+    try {
+      await api(`/categories/${id}`, { method: 'DELETE' });
+      closeModal(); toast('Category deleted.');
+      renderCategories(document.getElementById('main'));
     } catch (err) { toast(err.message, true); }
   };
 };
@@ -521,10 +612,12 @@ async function renderCoupons(el) {
   el.innerHTML = `
     <div class="card">
       <div class="card-head"><h3>Coupons</h3><button class="btn btn-primary btn-sm" onclick="openCouponModal()">+ Add Coupon</button></div>
-      ${coupons.length ? `<table><thead><tr><th>Code</th><th>Discount</th><th>Min Cart</th><th>Uses</th><th>Active</th><th>Expires</th><th>Actions</th></tr></thead><tbody>
+      ${coupons.length ? `<table><thead><tr><th>Code</th><th>Discount</th><th>Type</th><th>Visibility</th><th>Uses</th><th>Active</th><th>Actions</th></tr></thead><tbody>
         ${coupons.map(c => `<tr>
           <td><strong>${esc(c.code)}</strong></td>
-          <td>${fmtPrice(c.discount_amount)}</td>
+          <td>${c.discount_type==='percentage'?c.discount_amount+'%':fmtPrice(c.discount_amount)}</td>
+          <td>${esc(c.discount_type||'fixed')}</td>
+          <td>${c.visibility==='public'?'<span class="badge badge-success">Public</span>':'<span class="badge badge-neutral">Hidden</span>'}</td>
           <td>${fmtPrice(c.min_cart)}</td>
           <td>${c.current_uses}${c.max_uses ? '/' + c.max_uses : ''}</td>
           <td>${c.active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-neutral">Inactive</span>'}</td>
@@ -536,7 +629,7 @@ async function renderCoupons(el) {
 }
 
 window.openCouponModal = async function(id) {
-  let c = { code:'', discount_amount:0, min_cart:0, max_uses:'', current_uses:0, active:1, expires_at:'' };
+  let c = { code:'', discount_amount:0, discount_type:'fixed', description:'', min_cart:0, max_uses:'', current_uses:0, active:1, visibility:'hidden', display_order:0, per_customer_limit:0, expires_at:'' };
   if (id) { try { c = await api(`/coupons/${id}`); } catch(e) { toast(e.message, true); return; } }
   openModal(`
     <button class="close" onclick="closeModal()">&times;</button>
@@ -544,11 +637,19 @@ window.openCouponModal = async function(id) {
     <form id="coupon-form">
       <div class="form-row">
         <div class="form-group"><label>Code</label><input name="code" value="${esc(c.code)}" required style="text-transform:uppercase"/></div>
-        <div class="form-group"><label>Discount (paise)</label><input name="discount_amount" type="number" value="${c.discount_amount}" required/></div>
+        <div class="form-group"><label>Discount Type</label><select name="discount_type"><option value="fixed" ${c.discount_type==='fixed'?'selected':''}>Fixed (paise)</option><option value="percentage" ${c.discount_type==='percentage'?'selected':''}>Percentage</option></select></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Discount Amount</label><input name="discount_amount" type="number" value="${c.discount_amount}" required/><small>Paise for fixed, % for percentage</small></div>
+        <div class="form-group"><label>Description</label><input name="description" value="${esc(c.description||'')}" placeholder="e.g. ₹200 off on orders above ₹1,499"/></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label>Min Cart (paise)</label><input name="min_cart" type="number" value="${c.min_cart}"/></div>
         <div class="form-group"><label>Max Uses</label><input name="max_uses" type="number" value="${c.max_uses || ''}" placeholder="Unlimited"/></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Visibility</label><select name="visibility"><option value="hidden" ${c.visibility==='hidden'?'selected':''}>Hidden (private)</option><option value="public" ${c.visibility==='public'?'selected':''}>Public (shown in cart)</option></select></div>
+        <div class="form-group"><label>Display Order</label><input name="display_order" type="number" value="${c.display_order||0}"/></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label>Active</label><select name="active"><option value="1" ${c.active ? 'selected' : ''}>Active</option><option value="0" ${!c.active ? 'selected' : ''}>Inactive</option></select></div>
@@ -566,9 +667,14 @@ window.openCouponModal = async function(id) {
     const body = Object.fromEntries(fd);
     body.code = body.code.toUpperCase();
     body.discount_amount = Number(body.discount_amount);
+    body.discount_type = body.discount_type || 'fixed';
+    body.description = body.description || '';
     body.min_cart = Number(body.min_cart || 0);
     body.max_uses = body.max_uses ? Number(body.max_uses) : null;
     body.active = Number(body.active);
+    body.visibility = body.visibility || 'hidden';
+    body.display_order = Number(body.display_order || 0);
+    body.per_customer_limit = Number(body.per_customer_limit || 0);
     body.expires_at = body.expires_at || null;
     try {
       await api(id ? `/coupons/${id}` : '/coupons', { method: id ? 'PUT' : 'POST', body });
@@ -593,6 +699,109 @@ window.deleteCoupon = async function(id) {
       await api(`/coupons/${id}`, { method: 'DELETE' });
       closeModal(); toast('Coupon deleted.');
       renderCoupons(document.getElementById('main'));
+    } catch (err) { toast(err.message, true); }
+  };
+};
+
+// ── Offers ──
+async function renderOffers(el) {
+  const offers = await api('/offers');
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-head"><h3>Offers</h3><button class="btn btn-primary btn-sm" onclick="openOfferModal()">+ Add Offer</button></div>
+      ${offers.length ? `<table><thead><tr><th>Title</th><th>Type</th><th>Price</th><th>Priority</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+        ${offers.map(o => `<tr>
+          <td><strong>${esc(o.title)}</strong><br/><small style="color:#999">${esc(o.description || '')}</small></td>
+          <td><span class="badge badge-info">${esc(o.type)}</span></td>
+          <td>${o.combo_price ? fmtPrice(o.combo_price) : '—'}</td>
+          <td>${o.priority || 0}</td>
+          <td>${o.active ? '<span class="badge badge-success">Active</span>' : '<span class="badge badge-neutral">Inactive</span>'}</td>
+          <td><button class="btn-icon" onclick="openOfferModal(${o.id})" title="Edit">&#9998;</button> <button class="btn-icon" onclick="deleteOffer(${o.id})" title="Delete" style="color:var(--danger)">&#10005;</button></td>
+        </tr>`).join('')}
+      </tbody></table>` : '<div class="empty-state"><p>No offers yet.</p><button class="btn btn-primary" onclick="openOfferModal()">Add First Offer</button></div>'}
+    </div>`;
+}
+
+window.openOfferModal = async function(id) {
+  let o = { type:'combo', title:'', description:'', pick_count:2, combo_price:0, buy_qty:0, get_qty:0, get_discount_pct:100, eligible_products:'[]', reward_products:'[]', allow_duplicates:1, stackable:0, max_uses:0, active:0, starts_at:'', ends_at:'', priority:0, promo_message:'', show_on_homepage:1, show_in_cart:1 };
+  if (id) { try { o = await api(`/offers`).then(arr => arr.find(x => x.id === id) || o); } catch(e) { toast(e.message, true); return; } }
+  const eligible = typeof o.eligible_products === 'string' ? o.eligible_products : JSON.stringify(o.eligible_products || []);
+  const reward = typeof o.reward_products === 'string' ? o.reward_products : JSON.stringify(o.reward_products || []);
+  openModal(`
+    <button class="close" onclick="closeModal()">&times;</button>
+    <h3>${id ? 'Edit' : 'Add'} Offer</h3>
+    <form id="offer-form">
+      <div class="form-row">
+        <div class="form-group"><label>Title</label><input name="title" value="${esc(o.title)}" required/></div>
+        <div class="form-group"><label>Type</label><select name="type"><option value="combo" ${o.type==='combo'?'selected':''}>Combo</option><option value="bogo" ${o.type==='bogo'?'selected':''}>BOGO</option></select></div>
+      </div>
+      <div class="form-group"><label>Description</label><textarea name="description">${esc(o.description || '')}</textarea></div>
+      <div class="form-group"><label>Promo Message</label><input name="promo_message" value="${esc(o.promo_message || '')}"/><div class="hint">Shown in announcement bar</div></div>
+      <div class="form-row">
+        <div class="form-group"><label>Pick Count</label><input name="pick_count" type="number" value="${o.pick_count}"/></div>
+        <div class="form-group"><label>Combo Price (paise)</label><input name="combo_price" type="number" value="${o.combo_price}"/><div class="hint">224900 = ₹2,249</div></div>
+      </div>
+      <div class="form-group"><label>Eligible Products (JSON)</label><textarea name="eligible_products">${esc(eligible)}</textarea><div class="hint">["dark-monsoon","royal-zafran-rose",...]</div></div>
+      <div class="form-row">
+        <div class="form-group"><label>Priority</label><input name="priority" type="number" value="${o.priority || 0}"/></div>
+        <div class="form-group"><label>Max Uses (0 = unlimited)</label><input name="max_uses" type="number" value="${o.max_uses || 0}"/></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Show on Homepage</label><select name="show_on_homepage"><option value="1" ${o.show_on_homepage ? 'selected' : ''}>Yes</option><option value="0" ${!o.show_on_homepage ? 'selected' : ''}>No</option></select></div>
+        <div class="form-group"><label>Show in Cart</label><select name="show_in_cart"><option value="1" ${o.show_in_cart ? 'selected' : ''}>Yes</option><option value="0" ${!o.show_in_cart ? 'selected' : ''}>No</option></select></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Starts At</label><input name="starts_at" type="datetime-local" value="${o.starts_at ? o.starts_at.slice(0,16) : ''}"/><div class="hint">Leave empty = always active</div></div>
+        <div class="form-group"><label>Ends At</label><input name="ends_at" type="datetime-local" value="${o.ends_at ? o.ends_at.slice(0,16) : ''}"/></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Active</label><select name="active"><option value="1" ${o.active ? 'selected' : ''}>Active</option><option value="0" ${!o.active ? 'selected' : ''}>Inactive</option></select></div>
+        <div class="form-group"><label>Stackable</label><select name="stackable"><option value="0" ${!o.stackable ? 'selected' : ''}>No</option><option value="1" ${o.stackable ? 'selected' : ''}>Yes</option></select></div>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="btn btn-outline" onclick="closeModal()">Cancel</button>
+        <button type="submit" class="btn btn-primary">${id ? 'Save Changes' : 'Create Offer'}</button>
+      </div>
+    </form>
+  `);
+  document.getElementById('offer-form').onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const body = Object.fromEntries(fd);
+    body.pick_count = Number(body.pick_count);
+    body.combo_price = Number(body.combo_price);
+    body.priority = Number(body.priority);
+    body.max_uses = Number(body.max_uses);
+    body.active = Number(body.active);
+    body.stackable = Number(body.stackable);
+    body.show_on_homepage = Number(body.show_on_homepage);
+    body.show_in_cart = Number(body.show_in_cart);
+    body.starts_at = body.starts_at || null;
+    body.ends_at = body.ends_at || null;
+    try { body.eligible_products = JSON.parse(body.eligible_products); } catch(e) { body.eligible_products = []; }
+    try {
+      await api(id ? `/offers/${id}` : '/offers', { method: id ? 'PUT' : 'POST', body });
+      closeModal(); toast(id ? 'Offer updated.' : 'Offer created.');
+      renderOffers(document.getElementById('main'));
+    } catch (err) { toast(err.message, true); }
+  };
+};
+
+window.deleteOffer = async function(id) {
+  openModal(`
+    <button class="close" onclick="closeModal()">&times;</button>
+    <h3>Delete Offer</h3>
+    <p style="margin-bottom:20px">Are you sure? This cannot be undone.</p>
+    <div class="form-actions">
+      <button class="btn btn-outline" onclick="closeModal()">Cancel</button>
+      <button class="btn btn-danger" id="confirm-delete">Delete</button>
+    </div>
+  `);
+  document.getElementById('confirm-delete').onclick = async () => {
+    try {
+      await api(`/offers/${id}`, { method: 'DELETE' });
+      closeModal(); toast('Offer deleted.');
+      renderOffers(document.getElementById('main'));
     } catch (err) { toast(err.message, true); }
   };
 };

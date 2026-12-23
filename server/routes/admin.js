@@ -105,12 +105,12 @@ router.get('/products/:id', authenticate, async (req, res) => {
 
 router.post('/products', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
-    const { slug, name, subtitle, character, notes, description, price, image, mood, gender, sort_order } = req.body;
+    const { slug, name, subtitle, character, notes, description, price, image, mood, gender, sort_order, category_id } = req.body;
     if (!slug || !name) return res.status(400).json({ error: 'Slug and name required' });
 
     const result = await db.prepare(
-      'INSERT INTO products (slug, name, subtitle, character, notes, description, price, image, mood, gender, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(slug, name, subtitle || '', character || '', notes || '', description || '', price || 0, image || '', mood || '', gender || '', sort_order || 0);
+      'INSERT INTO products (slug, name, subtitle, character, notes, description, price, image, mood, gender, sort_order, category_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(slug, name, subtitle || '', character || '', notes || '', description || '', price || 0, image || '', mood || '', gender || '', sort_order || 0, category_id || null);
 
     res.status(201).json({ id: result.lastInsertRowid });
   } catch (err) {
@@ -120,7 +120,7 @@ router.post('/products', authenticate, requireRole('super_admin', 'admin'), asyn
 
 router.put('/products/:id', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
-    const fields = ['slug', 'name', 'subtitle', 'character', 'notes', 'description', 'price', 'image', 'mood', 'gender', 'active', 'sort_order'];
+    const fields = ['slug', 'name', 'subtitle', 'character', 'notes', 'description', 'price', 'image', 'mood', 'gender', 'active', 'sort_order', 'category_id'];
     const sets = [];
     const vals = [];
     for (const f of fields) {
@@ -316,13 +316,19 @@ router.get('/coupons', authenticate, async (req, res) => {
 
 router.post('/coupons', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
-    const { code, discount_amount, discount_type, max_discount, min_cart, max_uses, active, expires_at, starts_at } = req.body;
+    const { code, discount_amount, discount_type, max_discount, min_cart, max_uses, active, expires_at, starts_at, per_customer_limit, eligible_products, excluded_products, visibility, display_order, description } = req.body;
     if (!code || !discount_amount) return res.status(400).json({ error: 'Code and discount required' });
     const dtype = discount_type === 'percentage' ? 'percentage' : 'fixed';
 
     const result = await db.prepare(
-      'INSERT INTO coupons (code, discount_amount, discount_type, max_discount, min_cart, max_uses, active, expires_at, starts_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(code.toUpperCase(), discount_amount, dtype, max_discount || 0, min_cart || 0, max_uses || 0, active ?? 1, expires_at || null, starts_at || null);
+      'INSERT INTO coupons (code, discount_amount, discount_type, max_discount, min_cart, max_uses, active, expires_at, starts_at, per_customer_limit, eligible_products, excluded_products, visibility, display_order, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(
+      code.toUpperCase(), discount_amount, dtype, max_discount || 0, min_cart || 0,
+      max_uses || 0, active ?? 1, expires_at || null, starts_at || null,
+      per_customer_limit || 0, JSON.stringify(eligible_products || []),
+      JSON.stringify(excluded_products || []), visibility || 'hidden', display_order || 0,
+      description || ''
+    );
 
     res.status(201).json({ id: result.lastInsertRowid });
   } catch (err) {
@@ -332,13 +338,16 @@ router.post('/coupons', authenticate, requireRole('super_admin', 'admin'), async
 
 router.put('/coupons/:id', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
-    const fields = ['code', 'discount_amount', 'discount_type', 'max_discount', 'min_cart', 'max_uses', 'active', 'expires_at', 'starts_at'];
+    const fields = ['code', 'discount_amount', 'discount_type', 'max_discount', 'min_cart', 'max_uses', 'active', 'expires_at', 'starts_at', 'per_customer_limit', 'eligible_products', 'excluded_products', 'visibility', 'display_order', 'description'];
     const sets = [];
     const vals = [];
     for (const f of fields) {
       if (req.body[f] !== undefined) {
+        let v = req.body[f];
+        if (f === 'code') v = v.toUpperCase();
+        if (f === 'eligible_products' || f === 'excluded_products') v = JSON.stringify(v);
         sets.push(`${f} = ?`);
-        vals.push(f === 'code' ? req.body[f].toUpperCase() : req.body[f]);
+        vals.push(v);
       }
     }
     if (!sets.length) return res.status(400).json({ error: 'No fields to update' });
@@ -560,18 +569,19 @@ router.get('/offers', authenticate, async (req, res) => {
 
 router.post('/offers', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
-    const { type, title, description, pick_count, combo_price, buy_qty, get_qty, get_discount_pct, eligible_products, reward_products, allow_duplicates, stackable, max_uses, active, starts_at, ends_at } = req.body;
+    const { type, title, description, pick_count, combo_price, buy_qty, get_qty, get_discount_pct, eligible_products, reward_products, allow_duplicates, stackable, max_uses, active, starts_at, ends_at, priority, promo_message, show_on_homepage, show_in_cart } = req.body;
     if (!title) return res.status(400).json({ error: 'Title required' });
 
     const result = await db.prepare(
-      `INSERT INTO offers (type, title, description, pick_count, combo_price, buy_qty, get_qty, get_discount_pct, eligible_products, reward_products, allow_duplicates, stackable, max_uses, active, starts_at, ends_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO offers (type, title, description, pick_count, combo_price, buy_qty, get_qty, get_discount_pct, eligible_products, reward_products, allow_duplicates, stackable, max_uses, active, starts_at, ends_at, priority, promo_message, show_on_homepage, show_in_cart)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       type || 'combo', title, description || '', pick_count || 2, combo_price || 0,
       buy_qty || 0, get_qty || 0, get_discount_pct ?? 100,
       JSON.stringify(eligible_products || []), JSON.stringify(reward_products || []),
       allow_duplicates ?? 1, stackable ?? 0, max_uses || 0, active ?? 0,
-      starts_at || null, ends_at || null
+      starts_at || null, ends_at || null, priority || 0, promo_message || '',
+      show_on_homepage ?? 1, show_in_cart ?? 1
     );
 
     res.status(201).json({ id: result.lastInsertRowid });
@@ -582,7 +592,7 @@ router.post('/offers', authenticate, requireRole('super_admin', 'admin'), async 
 
 router.put('/offers/:id', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
-    const fields = ['type', 'title', 'description', 'pick_count', 'combo_price', 'buy_qty', 'get_qty', 'get_discount_pct', 'eligible_products', 'reward_products', 'allow_duplicates', 'stackable', 'max_uses', 'active', 'starts_at', 'ends_at'];
+    const fields = ['type', 'title', 'description', 'pick_count', 'combo_price', 'buy_qty', 'get_qty', 'get_discount_pct', 'eligible_products', 'reward_products', 'allow_duplicates', 'stackable', 'max_uses', 'active', 'starts_at', 'ends_at', 'priority', 'promo_message', 'show_on_homepage', 'show_in_cart'];
     const sets = [];
     const vals = [];
     for (const f of fields) {
@@ -608,6 +618,61 @@ router.delete('/offers/:id', authenticate, requireRole('super_admin'), async (re
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'Could not delete offer' });
+  }
+});
+
+router.get('/categories', authenticate, async (req, res) => {
+  try {
+    res.json(await db.prepare('SELECT * FROM categories ORDER BY sort_order ASC').all());
+  } catch (err) {
+    res.status(500).json({ error: 'Could not fetch categories' });
+  }
+});
+
+router.post('/categories', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
+  try {
+    const { slug, name, description, image, sort_order, active } = req.body;
+    if (!name || !slug) return res.status(400).json({ error: 'Name and slug required' });
+    const existing = await db.prepare('SELECT id FROM categories WHERE slug = ?').get(slug);
+    if (existing) return res.status(409).json({ error: 'Category slug already exists' });
+    const result = await db.prepare(
+      'INSERT INTO categories (slug, name, description, image, sort_order, active) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(slug, name, description || '', image || '', sort_order || 0, active ?? 1);
+    res.status(201).json({ id: result.lastInsertRowid });
+  } catch (err) {
+    res.status(500).json({ error: 'Could not create category' });
+  }
+});
+
+router.put('/categories/:id', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
+  try {
+    const fields = ['slug', 'name', 'description', 'image', 'sort_order', 'active'];
+    const sets = [];
+    const vals = [];
+    for (const f of fields) {
+      if (req.body[f] !== undefined) {
+        sets.push(`${f} = ?`);
+        vals.push(req.body[f]);
+      }
+    }
+    if (!sets.length) return res.status(400).json({ error: 'No fields to update' });
+    sets.push('updated_at = NOW()');
+    vals.push(req.params.id);
+    await db.prepare(`UPDATE categories SET ${sets.join(', ')} WHERE id = ?`).run(...vals);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Could not update category' });
+  }
+});
+
+router.delete('/categories/:id', authenticate, requireRole('super_admin'), async (req, res) => {
+  try {
+    const products = await db.prepare('SELECT id FROM products WHERE category_id = ?').all(req.params.id);
+    if (products.length > 0) return res.status(409).json({ error: 'Cannot delete category with assigned products' });
+    await db.prepare('DELETE FROM categories WHERE id = ?').run(req.params.id);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Could not delete category' });
   }
 });
 
