@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
 <meta name="robots" content="noindex, nofollow"/>
 <title>TSR Admin</title>
-<link rel="icon" href="/logo.png"/>
+<link rel="icon" href="/media/icon-192.png"/>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
 <style>
 :root{--bg:#faf8f4;--card:#fff;--border:#e8e4dd;--text:#1a1815;--muted:#6b6560;--gold:#a27d4e;--green:#2d7d46;--red:#c0392b;--blue:#2563eb;--radius:6px}
@@ -183,6 +183,9 @@ async function act(btn,fn,done){
   if(btn.disabled)return;btn.disabled=true;
   try{const r=await fn();if(done)toast(done);return r===undefined?true:r}catch(e){toast(e.message,true);return false}finally{btn.disabled=false}
 }
+// What happened to the customer's email, in plain words.
+function emailNote(done,r){const e=r&&r.email;if(!e)return toast(r&&r.unchanged?'Nothing was changed':done);if(e.sent)return toast(`${done}. Email sent to ${e.to}`);if(e.error)return toast(`${done}, but the email was not sent. See System for details.`,true);toast(e.already?`${done}. The customer already has this email`:e.reason?`${done}. ${e.reason}`:done)}
+const emailNames={order_confirmation:'Order confirmation',owner_notification:'New order alert to you',invoice:'Invoice',shipped:'Shipping confirmation',tracking:'Tracking details',delivered:'Delivery confirmation',cancelled:'Cancellation',refunded:'Refund',contact:'Enquiry alert to you',test:'Test'};
 // Opens a window. onClose decides what Escape or Cancel does.
 function openDialog(html,onClose){
   const d=document.createElement('dialog');d.className='modal-overlay';d.innerHTML=html;document.body.append(d);
@@ -354,6 +357,7 @@ async function viewOrder(id){
     <div class="sums">${line('Subtotal',money(o.subtotal))}${combo?line(`${esc(combos[0]?.title||'Combo')} (${esc((combos[0]?.slugs||[]).join(', '))})`,'-'+money(combo),'gold'):''}${coupon>0?line(`Discount${o.coupon_used?` (${esc(o.coupon_used)})`:''}`,'-'+money(coupon),'gold'):''}${line('Shipping','Complimentary')}${line('Total',money(o.total),'total')}</div>
     <h4>Payment and delivery</h4>${o.razorpay_order_id?row('Razorpay order',`<code>${esc(o.razorpay_order_id)}</code>`):''}${o.razorpay_payment_id?row('Razorpay payment',`<code>${esc(o.razorpay_payment_id)}</code>`):''}${row('Invoice',o.invoice_number?`${esc(o.invoice_number)} <button class="btn btn-sm btn-outline" data-pdf>Download PDF</button> <button class="btn btn-sm btn-outline" data-invoice="resend">Email it again</button>`:'<button class="btn btn-sm btn-gold" data-invoice="generate">Create invoice</button>')}
   </section>
+  <section class="order-detail"><h4>Emails</h4>${o.emails.length?o.emails.map(m=>row(emailNames[m.type]||esc(m.type),`${m.status==='sent'?badge('Sent','green'):m.status==='failed'?badge('Not sent','red'):badge('Sending','yellow')} ${fmtDateTime(m.sent_at||m.created_at)}${m.status==='failed'?` <button class="btn btn-sm btn-outline" data-again="${m.id}">Try again</button><br><small>${esc(m.last_error)}</small>`:''}`)).join(''):'<p class="muted">No emails recorded for this order.</p>'}</section>
   <section class="order-detail"><h4>Update order</h4><div class="inline">
     <label>Order status<select data-status>${['pending','confirmed','paid','shipped','delivered','cancelled','refunded'].map(s=>`<option${s===o.status?' selected':''}>${s}</option>`).join('')}</select></label><button class="btn btn-primary btn-sm" data-save="status">Save status</button>
     <label>Payment status<select data-pay>${['unpaid','pending','paid','failed','partially_refunded','refunded'].map(s=>`<option value="${s}"${s===o.payment_status?' selected':''}>${s.replace('_',' ')}</option>`).join('')}</select></label><button class="btn btn-primary btn-sm" data-save="payment-status">Save payment</button>
@@ -361,11 +365,13 @@ async function viewOrder(id){
   scrollTo(0,0);
   $('[data-back]',host).onclick=()=>go('orders');
   $('[data-pdf]',host)?.addEventListener('click',e=>act(e.target,()=>download(`/admin/orders/${id}/invoice`,`Invoice-${o.order_number}.pdf`)));
-  $('[data-invoice]',host).onclick=async e=>{const action=e.target.dataset.invoice;if(!await ask(action==='resend'?'Email the invoice again?':'Create the invoice?',action==='resend'?`It goes to ${o.customer_email}.`:`This uses the next tax invoice number and emails the invoice to ${o.customer_email}.`,action==='resend'?'Send':'Create'))return;if(await act(e.target,()=>api(`/admin/orders/${id}/invoice`,'POST',{action}),'Done'))viewOrder(id)};
+  $('[data-invoice]',host).onclick=async e=>{const action=e.target.dataset.invoice;if(!await ask(action==='resend'?'Email the invoice again?':'Create the invoice?',action==='resend'?`It goes to ${o.customer_email}.`:`This uses the next tax invoice number and emails the invoice to ${o.customer_email}.`,action==='resend'?'Send':'Create'))return;const r=await act(e.target,()=>api(`/admin/orders/${id}/invoice`,'POST',{action}));if(r){emailNote(action==='resend'?'Done':'Invoice created',r);viewOrder(id)}};
+  $$('[data-again]',host).forEach(b=>{b.onclick=async()=>{const r=await act(b,()=>api(`/admin/emails/${b.dataset.again}/retry`,'POST',{}));if(r){emailNote('Done',{email:r});viewOrder(id)}}});
   const bodies={status:()=>({status:$('[data-status]',host).value}),'payment-status':()=>({payment_status:$('[data-pay]',host).value}),tracking:()=>({tracking_number:$('[data-track]',host).value.trim(),courier:$('[data-courier]',host).value.trim()})};
   // Changes that affect money records, or send something, are explained first.
-  const warn=(kind,v)=>kind==='status'?{delivered:o.invoice_number?'':'An invoice is created, using the next tax invoice number.',cancelled:'This only marks the order. It does not refund the customer.',refunded:'This only marks the order. Send the refund itself from Razorpay.'}[v.status]:kind==='payment-status'&&v.payment_status!==o.payment_status?(/refunded/.test(v.payment_status)?'This only marks the payment. Send the refund itself from Razorpay.':'Online payments are updated automatically. Change this by hand only if you have checked the payment in Razorpay.'):'';
-  $$('[data-save]',host).forEach(b=>{b.onclick=async()=>{const text=warn(b.dataset.save,bodies[b.dataset.save]());if(text&&!await ask('Update this order?',text,'Update'))return;if(await act(b,()=>api(`/admin/orders/${id}/${b.dataset.save}`,'PUT',bodies[b.dataset.save]()),'Order updated'))viewOrder(id)}});
+  const buyer=o.payment_method==='cod'||['paid','refunded','partially_refunded'].includes(o.payment_status),mails=(s)=>s!==o.status&&buyer&&['shipped','delivered','cancelled','refunded'].includes(s)?` ${o.customer_email} gets an email about this.`:'';
+  const warn=(kind,v)=>kind==='status'?((v.status===o.status?'':{shipped:buyer&&!o.tracking_number?'There is no tracking number yet. Save it first to include it.':'',delivered:o.invoice_number?'':'An invoice is created, using the next tax invoice number, and emailed.',cancelled:'This only marks the order. It does not refund the customer.',refunded:'This only marks the order. Send the refund itself from Razorpay first.'}[v.status]||'')+mails(v.status)).trim():kind==='tracking'?(o.status==='shipped'&&buyer&&(v.tracking_number!==o.tracking_number||v.courier!==o.courier)?`${o.customer_email} gets an email with these tracking details.`:''):kind==='payment-status'&&v.payment_status!==o.payment_status?(/refunded/.test(v.payment_status)?'This only marks the payment. Send the refund itself from Razorpay.':'Online payments are updated automatically. Change this by hand only if you have checked the payment in Razorpay.'):'';
+  $$('[data-save]',host).forEach(b=>{b.onclick=async()=>{const text=warn(b.dataset.save,bodies[b.dataset.save]());if(text&&!await ask('Update this order?',text,'Update'))return;const r=await act(b,()=>api(`/admin/orders/${id}/${b.dataset.save}`,'PUT',bodies[b.dataset.save]()));if(r){emailNote('Order updated',r);viewOrder(id)}}});
 }
 
 /* ---------- Products ---------- */
@@ -514,12 +520,17 @@ async function leadsPage(el){
 }
 
 /* ---------- System ---------- */
+const emailOf=j=>{try{return j.job_type==='email'&&JSON.parse(j.payload).email_id}catch{return 0}};
 async function settingsPage(el){
   const [d,me]=await Promise.all([api('/admin/status'),api('/admin/me')]);
   setCount('settings',d.failed_jobs.length);
   el.innerHTML=topbar('System')+`<section class="order-detail"><h4>Your account</h4><div class="row"><span class="lbl">Signed in as</span><span>${esc(me.email)}</span></div><div class="row"><span class="lbl">Role</span><span>${esc(me.role.replace('_',' '))}</span></div><button class="btn btn-outline" data-password>Change password</button></section><section class="order-detail"><h4>Business</h4><div class="row"><span class="lbl">Email</span><span>thesixthritu@gmail.com</span></div><div class="row"><span class="lbl">GSTIN</span><span>24AJWPG1884D1Z2</span></div><div class="row"><span class="lbl">Website</span><span>www.thesixthritu.in</span></div></section><h3 class="sub">Connected services</h3>`+
     table(['Service','Status'],[['Database',true],...d.services].map(([n,ok])=>`<tr><td>${esc(n)}</td><td>${ok?badge('Connected','green'):badge('Not set up','yellow')}</td></tr>`),'')+
-    '<h3 class="sub">Tasks that need attention</h3>'+table(['Task','Order','Problem','Date',''],d.failed_jobs.map(j=>`<tr><td>${esc(j.job_type.replace(/_/g,' '))}</td><td>${esc(j.order_number||'—')}</td><td class="long">${esc(j.error)}</td><td>${fmtDateTime(j.created_at)}</td><td class="actions"><button class="btn btn-sm btn-outline" data-done="${j.id}">Mark as dealt with</button></td></tr>`),'Nothing needs attention.');
+    `<section class="order-detail"><h4>Emails</h4><div class="row"><span class="lbl">Google script</span><span data-script>Checking</span></div><button class="btn btn-outline" data-test>Send a test email to the shop</button></section>`+
+    '<h3 class="sub">Tasks that need attention</h3>'+table(['Task','Order','Problem','Date',''],d.failed_jobs.map(j=>`<tr><td>${esc(j.job_type.replace(/_/g,' '))}</td><td>${esc(j.order_number||'—')}</td><td class="long">${esc(j.error)}</td><td>${fmtDateTime(j.created_at)}</td><td class="actions">${emailOf(j)?`<button class="btn btn-sm btn-gold" data-again="${j.id}">Try again</button>`:''}<button class="btn btn-sm btn-outline" data-done="${j.id}">Mark as dealt with</button></td></tr>`),'Nothing needs attention.');
+  api('/admin/emails/script').then(s=>s.ready?badge('Up to date','green'):s.version?badge('Needs its update','yellow')+' <small>Order emails work. Shipping, invoice, status and enquiry emails start after the update.</small>':badge('Not reachable','red')).catch(()=>badge('Not reachable','red')).then(h=>{const x=$('[data-script]',el);if(x)x.innerHTML=h});
+  $('[data-test]',el).onclick=async e=>{const r=await act(e.target,()=>api('/admin/emails/test','POST',{}));if(r){toast(r.sent?'Test email sent. Check the shop inbox.':r.error,!r.sent);if(!r.sent)go('settings')}};
+  onRow(el,'again',d.failed_jobs,async(j,b)=>{const r=await act(b,()=>api(`/admin/emails/${emailOf(j)}/retry`,'POST',{}));if(r){emailNote('Done',{email:r});go('settings')}});
   $('[data-password]',el).onclick=()=>{
     const box=(k,l,a)=>`<div class="form-group"><label for="p-${k}">${l}</label><input id="p-${k}" type="password" autocomplete="${a}-password" required/></div>`;
     const w=openDialog(`<form class="modal small" novalidate><h3>Change password</h3><input type="email" autocomplete="username" value="${esc(me.email)}" hidden/>${box('now','Current password','current')}${box('new','New password (at least 10 characters)','new')}${box('again','New password again','new')}<p class="muted">Your current password stops working at once. Other devices already signed in stay signed in for up to 24 hours.</p><p class="err-text" role="alert"></p><div class="modal-actions"><button type="button" class="btn btn-outline" data-cancel>Cancel</button><button class="btn btn-primary">Change password</button></div></form>`,()=>w.remove());

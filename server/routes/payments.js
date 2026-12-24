@@ -1,19 +1,19 @@
 import { Router } from 'express';
 import crypto from 'crypto';
-import Razorpay from 'razorpay';
 import db from '../db/index.js';
 import { priceOrder } from '../lib/pricing.js';
 import { activeOffers, usableCoupon, orderItems } from '../lib/catalogue.js';
-import { updateOrderInSheet } from '../services/sheets.js';
+import { inBackground, orderPaid, syncSheet } from '../services/emails.js';
 import { generateInvoice } from '../services/invoice.js';
 
 const router = Router();
 const MAX_QTY = 10;
 
 let _razorpay;
-function getRazorpay() {
+async function getRazorpay() {
   if (!_razorpay) {
     if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) throw new Error('Razorpay credentials not configured');
+    const { default: Razorpay } = await import('razorpay');
     _razorpay = new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET });
   }
   return _razorpay;
@@ -125,7 +125,7 @@ router.post('/create-order', async (req, res) => {
       comboDiscount: q.saving, couponDiscount: q.couponSaving,
     }) : '';
 
-    const rzpOrder = await getRazorpay().orders.create({
+    const rzpOrder = await (await getRazorpay()).orders.create({
       amount: q.total,
       currency: 'INR',
       receipt: orderNumber,
@@ -187,12 +187,6 @@ async function confirmPayment(razorpayOrderId, paymentId) {
   return order;
 }
 
-// On Vercel the function is frozen once the response is sent unless the work is registered with waitUntil.
-function inBackground(promise) {
-  const vercel = globalThis[Symbol.for('@vercel/request-context')]?.get?.();
-  if (vercel?.waitUntil) vercel.waitUntil(promise);
-}
-
 router.post('/verify', async (req, res) => {
   try {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
@@ -245,9 +239,9 @@ router.post('/webhook', async (req, res) => {
     } else if (event.event === 'refund.created' && refund?.payment_id) {
       const partial = payment ? payment.amount_refunded < payment.amount : false;
       const order = await db.prepare(
-        'UPDATE orders SET payment_status = ?, updated_at = NOW() WHERE razorpay_payment_id = ? RETURNING order_number'
+        'UPDATE orders SET payment_status = ?, updated_at = NOW() WHERE razorpay_payment_id = ? RETURNING *'
       ).get(partial ? 'partially_refunded' : 'refunded', refund.payment_id);
-      if (order) inBackground(updateOrderInSheet(order.order_number, { payment_status: 'refunded' }).catch(() => {}));
+      if (order) inBackground(syncSheet(order));
     }
 
     await db.prepare('UPDATE webhook_events SET processed = 1 WHERE event_id = ?').run(eventId);
@@ -306,54 +300,6 @@ router.get('/invoice/:orderNumber', async (req, res) => {
   }
 });
 
-async function notifyAppsScript(order, invoiceNumber) {
-  const url = process.env.GOOGLE_APPS_SCRIPT_URL;
-  const token = process.env.GOOGLE_APPS_SCRIPT_TOKEN;
-  if (!url || !token) {
-    console.log('Apps Script: not configured — skipping notification for', order.order_number);
-    return;
-  }
-  const items = (await orderItems(order)).map(({ name, slug, qty, price }) => ({ name, slug, qty, price }));
-  const payload = {
-    auth_token: token,
-    action: 'newOrder',
-    data: {
-      orderNumber: order.order_number,
-      customerName: order.customer_name,
-      email: order.customer_email,
-      mobile: order.customer_phone,
-      shippingAddress: order.shipping_address,
-      city: order.shipping_city,
-      state: order.shipping_state,
-      pincode: order.shipping_pincode,
-      items,
-      productNames: items.map(i => `${i.name} × ${i.qty}`).join(', '),
-      sku: items.map(i => i.slug).join(', '),
-      quantity: items.reduce((s, i) => s + i.qty, 0),
-      itemSubtotal: order.subtotal / 100,
-      discount: order.discount / 100,
-      shippingCharges: 0,
-      finalTotal: order.total / 100,
-      paymentMethod: order.payment_method,
-      paymentStatus: order.payment_status === 'paid' ? 'PAID' : 'UNPAID',
-      razorpayOrderId: order.razorpay_order_id || '',
-      razorpayPaymentId: order.razorpay_payment_id || '',
-      orderStatus: order.status || 'confirmed',
-      invoiceNumber: invoiceNumber || '',
-      invoiceLink: invoiceNumber ? `/api/payments/invoice/${order.order_number}` : '',
-      couponCode: order.coupon_used || '',
-    },
-  };
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!response.ok) throw new Error(`Apps Script answered ${response.status}`);
-  await response.json();
-}
-
 // Never throws: the payment is already confirmed, so a failure here is recorded for the admin panel instead.
 async function postOrder(order) {
   const step = async (name, fn) => {
@@ -365,7 +311,7 @@ async function postOrder(order) {
   };
   const existing = await step('invoice_lookup', () => db.prepare('SELECT invoice_number FROM invoices WHERE order_number = ?').get(order.order_number));
   const invoice = existing || await step('invoice', () => generateInvoice(order));
-  await step('apps_script', () => notifyAppsScript(order, invoice?.invoiceNumber || invoice?.invoice_number));
+  await step('apps_script', () => orderPaid(order, invoice?.invoiceNumber || invoice?.invoice_number));
 }
 
 export default router;

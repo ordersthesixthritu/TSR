@@ -9,7 +9,7 @@ import adminRoutes from './routes/admin.js';
 import publicRoutes from './routes/public.js';
 import instagramRoutes from './routes/instagram.js';
 import pages from './routes/pages.js';
-import { processEmailQueue } from './services/notifications.js';
+import { retryFailed } from './services/emails.js';
 
 const app = express();
 // Vercel puts the visitor's address in X-Forwarded-For. Without this every visitor shares one rate limit.
@@ -70,6 +70,8 @@ app.use('/api/payments/create-order', orderLimiter);
 app.use('/api/public/coupons/validate', couponLimiter);
 app.post(['/api/public/newsletter', '/api/public/contact', '/api/public/reviews', '/api/public/leads'], formLimiter);
 
+// Orders, customers and admin data are never stored by a browser or by Vercel.
+app.use(['/api/payments', '/api/admin'], (_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 app.use('/api/payments', paymentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/public', publicRoutes);
@@ -81,12 +83,11 @@ app.get('/api/health', (_req, res) => res.json({ status: 'ok', timestamp: new Da
 
 app.get('/api/cron/process-emails', async (req, res) => {
   const authHeader = req.headers.authorization;
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!process.env.CRON_SECRET || authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   try {
-    await processEmailQueue();
-    res.json({ status: 'ok', processed: true });
+    res.json({ status: 'ok', ...await retryFailed() });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

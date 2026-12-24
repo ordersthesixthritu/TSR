@@ -4,9 +4,8 @@ import multer from 'multer';
 import db from '../db/index.js';
 import { authenticate, requireRole, verifyPassword, hashPassword, generateToken } from '../middleware/auth.js';
 import { list, orderItems } from '../lib/catalogue.js';
-import { updateOrderInSheet } from '../services/sheets.js';
 import { generateInvoice } from '../services/invoice.js';
-import { queueInvoiceEmail } from '../services/notifications.js';
+import * as emails from '../services/emails.js';
 
 const router = Router();
 // Memory only: Vercel has no writable disk, and its request limit is about 4.5 MB.
@@ -253,7 +252,11 @@ router.get('/orders/:id', authenticate, async (req, res) => {
   try {
     const row = await db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id);
     if (!row) return res.status(404).json({ error: 'Order not found' });
-    res.json({ ...row, items: await orderItems(row) });
+    const [items, sent] = await Promise.all([
+      orderItems(row),
+      db.prepare('SELECT id, type, recipient, status, last_error, created_at, sent_at FROM email_queue WHERE order_id = ? AND event_key IS NOT NULL ORDER BY id').all(row.id),
+    ]);
+    res.json({ ...row, items, emails: sent });
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch order' });
   }
@@ -269,27 +272,25 @@ router.get('/orders/:id/invoice', authenticate, route('Could not fetch invoice',
 router.put('/orders/:id/status', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
     if (!await byId('orders', req.params.id)) return missing(res);
-    const { status } = req.body;
+    const status = req.body?.status;
     const valid = ['pending', 'confirmed', 'paid', 'shipped', 'delivered', 'cancelled', 'refunded'];
     if (!valid.includes(status)) return res.status(400).json({ error: 'Invalid status' });
 
-    await db.prepare("UPDATE orders SET status = ?, updated_at = NOW() WHERE id = ?").run(status, req.params.id);
+    // Only a real change counts, so saving the same status twice does nothing.
+    const order = await db.prepare('UPDATE orders SET status = ?, updated_at = NOW() WHERE id = ? AND status <> ? RETURNING *').get(status, req.params.id, status);
+    if (!order) return res.json({ ok: true, unchanged: true });
+    emails.inBackground(emails.syncSheet(order));
+    const email = await emails.orderStatusChanged(order);
 
-    if (status === 'delivered') {
-      const order = await db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id);
-      if (order && !order.invoice_number) {
-        try {
-          const result = await generateInvoice(order);
-          if (result?.pdfBuffer) {
-            await queueInvoiceEmail(order, result.pdfBuffer);
-          }
-        } catch (err) {
-          console.error('Invoice generation error on delivery:', err.message);
-        }
+    if (status === 'delivered' && !order.invoice_number) {
+      try {
+        await emails.invoiceReady(order, (await generateInvoice(order)).invoiceNumber);
+      } catch (err) {
+        console.error('Invoice generation error on delivery:', err.message);
       }
     }
 
-    res.json({ ok: true });
+    res.json({ ok: true, email });
   } catch (err) {
     res.status(500).json({ error: 'Could not update order status' });
   }
@@ -302,7 +303,8 @@ router.put('/orders/:id/payment-status', authenticate, requireRole('super_admin'
     const valid = ['unpaid', 'pending', 'paid', 'failed', 'partially_refunded', 'refunded'];
     if (!valid.includes(payment_status)) return res.status(400).json({ error: 'Invalid payment status' });
 
-    await db.prepare("UPDATE orders SET payment_status = ?, updated_at = NOW() WHERE id = ?").run(payment_status, req.params.id);
+    const order = await db.prepare('UPDATE orders SET payment_status = ?, updated_at = NOW() WHERE id = ? RETURNING *').get(payment_status, req.params.id);
+    emails.inBackground(emails.syncSheet(order));
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ error: 'Could not update payment status' });
@@ -312,19 +314,17 @@ router.put('/orders/:id/payment-status', authenticate, requireRole('super_admin'
 router.put('/orders/:id/tracking', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
     if (!await byId('orders', req.params.id)) return missing(res);
-    const { tracking_number, courier } = req.body;
-    if (!tracking_number) return res.status(400).json({ error: 'Tracking number required' });
+    const line = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+    const number = line(req.body?.tracking_number), courier = line(req.body?.courier);
+    if (!number) return res.status(400).json({ error: 'Tracking number required' });
+    if (number.length > 60 || courier.length > 60) return res.status(400).json({ error: 'Tracking number and courier may have 60 characters at most.' });
 
-    await db.prepare(
-      "UPDATE orders SET tracking_number = ?, courier = ?, updated_at = NOW() WHERE id = ?"
-    ).run(tracking_number, courier || '', req.params.id);
-
-    const order = await db.prepare('SELECT order_number FROM orders WHERE id = ?').get(req.params.id);
-    if (order) {
-      updateOrderInSheet(order.order_number, { tracking_number, courier: courier || '' }).catch(() => {});
-    }
-
-    res.json({ ok: true });
+    const order = await db.prepare(
+      'UPDATE orders SET tracking_number = ?, courier = ?, updated_at = NOW() WHERE id = ? AND (tracking_number <> ? OR courier <> ?) RETURNING *'
+    ).get(number, courier, req.params.id, number, courier);
+    if (!order) return res.json({ ok: true, unchanged: true });
+    emails.inBackground(emails.syncSheet(order));
+    res.json({ ok: true, email: await emails.trackingChanged(order) });
   } catch (err) {
     res.status(500).json({ error: 'Could not update tracking' });
   }
@@ -335,26 +335,16 @@ router.post('/orders/:id/invoice', authenticate, requireRole('super_admin', 'adm
     const order = await db.prepare('SELECT * FROM orders WHERE id = ?').get(req.params.id);
     if (!order) return res.status(404).json({ error: 'Order not found' });
 
-    const existing = await db.prepare('SELECT id FROM invoices WHERE order_number = ?').get(order.order_number);
-    const action = req.body.action || 'generate';
-
-    if (action === 'resend') {
+    const existing = await db.prepare("SELECT invoice_number, pdf_data <> '' AS has_pdf FROM invoices WHERE order_number = ?").get(order.order_number);
+    if (req.body?.action === 'resend') {
       if (!existing) return res.status(400).json({ error: 'No invoice exists for this order. Generate one first.' });
-      const inv = await db.prepare('SELECT pdf_data FROM invoices WHERE order_number = ?').get(order.order_number);
-      if (inv?.pdf_data) {
-        const pdfBuffer = Buffer.from(inv.pdf_data, 'base64');
-        await queueInvoiceEmail(order, pdfBuffer);
-        return res.json({ ok: true, action: 'resent' });
-      }
-      return res.status(400).json({ error: 'Invoice PDF data not found' });
+      if (!existing.has_pdf) return res.status(400).json({ error: 'Invoice PDF data not found' });
+      return res.json({ ok: true, action: 'resent', email: await emails.invoiceReady(order, existing.invoice_number, true) });
     }
 
     if (existing) return res.status(400).json({ error: 'Invoice already exists for this order' });
-    const result = await generateInvoice(order);
-    if (result?.pdfBuffer) {
-      await queueInvoiceEmail(order, result.pdfBuffer);
-    }
-    res.json({ ok: true, invoiceNumber: result.invoiceNumber });
+    const { invoiceNumber } = await generateInvoice(order);
+    res.json({ ok: true, invoiceNumber, email: await emails.invoiceReady(order, invoiceNumber) });
   } catch (err) {
     res.status(500).json({ error: 'Could not generate invoice: ' + err.message });
   }
@@ -432,12 +422,23 @@ router.get('/status', authenticate, route('Could not fetch status', async (_req,
     services: [
       ['Razorpay payments', has('RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET')],
       ['Razorpay webhook', has('RAZORPAY_WEBHOOK_SECRET')],
-      ['Order notifications (Google Apps Script)', has('GOOGLE_APPS_SCRIPT_URL', 'GOOGLE_APPS_SCRIPT_TOKEN')],
-      ['Email (SMTP)', has('SMTP_HOST', 'SMTP_USER', 'SMTP_PASS')],
+      ['Emails and order sheet (Google Apps Script)', emails.isConnected()],
       ['Permanent admin sessions', has('ADMIN_JWT_SECRET')],
     ],
-    failed_jobs: await db.prepare('SELECT f.id, f.job_type, f.error, f.created_at, o.order_number FROM failed_jobs f LEFT JOIN orders o ON o.id = f.order_id WHERE f.resolved = 0 ORDER BY f.created_at DESC LIMIT 50').all(),
+    failed_jobs: await db.prepare('SELECT f.id, f.job_type, f.error, f.payload, f.created_at, o.order_number FROM failed_jobs f LEFT JOIN orders o ON o.id = f.order_id WHERE f.resolved = 0 ORDER BY f.created_at DESC LIMIT 50').all(),
   });
+}));
+// Asked for separately because Google can take a few seconds to answer.
+router.get('/emails/script', authenticate, route('Could not reach Google', async (_req, res) => {
+  const version = await emails.scriptVersion();
+  res.json({ version, ready: version >= 2 });
+}));
+router.post('/emails/test', editors, route('Could not send the test', async (_req, res) => {
+  res.json(await emails.sendTest());
+}));
+router.post('/emails/:id/retry', editors, route('Could not send the email', async (req, res) => {
+  if (!await byId('email_queue', req.params.id)) return missing(res);
+  res.json(await emails.retry(req.params.id));
 }));
 router.put('/failed-jobs/:id', editors, route('Could not update task', async (req, res) => {
   if (!await byId('failed_jobs', req.params.id)) return missing(res);

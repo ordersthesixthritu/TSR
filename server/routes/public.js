@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import db from '../db/index.js';
+import { inBackground, contactReceived } from '../services/emails.js';
 import { activeOffers, usableCoupon, list, activeProducts } from '../lib/catalogue.js';
 
 const router = Router();
@@ -46,7 +47,8 @@ router.post('/contact', form(async b => {
   const row = [text(b.name, 'Name', { min: 2, max: 120 }), from, text(b.phone, 'Phone', { max: 20, optional: true }), text(b.subject, 'Subject', { max: 200 }), text(b.message, 'Message', { min: 5, max: 5000 })];
   const recent = await db.prepare("SELECT COUNT(*)::int AS n FROM contact_messages WHERE email = ? AND created_at > NOW() - INTERVAL '1 hour'").get(from);
   if (recent.n >= 5) throw new FormError('We already have your messages and will reply soon.');
-  await db.prepare('INSERT INTO contact_messages (name, email, phone, subject, message) VALUES (?, ?, ?, ?, ?) RETURNING id').get(...row);
+  const saved = await db.prepare('INSERT INTO contact_messages (name, email, phone, subject, message) VALUES (?, ?, ?, ?, ?) RETURNING *').get(...row);
+  inBackground(contactReceived(saved).catch(err => console.error('enquiry alert failed:', err.message)));
 }));
 
 // Reviews wait for approval. "Verified" is set here and nowhere else: only when the order number belongs to a
@@ -131,17 +133,43 @@ router.get('/categories', async (_req, res) => {
   }
 });
 
+const json = v => { try { return JSON.parse(v); } catch { return {}; } };
+const approvedReviews = slug => db.prepare(`SELECT product_slug, customer_name, rating, text, verified_purchase, created_at FROM reviews
+  WHERE approved = 1 ${slug ? 'AND product_slug = ?' : ''} ORDER BY created_at DESC LIMIT 20`).all(...slug ? [slug] : []);
+const activePopup = async () => {
+  const row = await db.prepare('SELECT id, title, type, content FROM popups WHERE active = 1 ORDER BY updated_at DESC LIMIT 1').get();
+  return row ? { ...row, content: json(row.content) } : null;
+};
+const publishedPages = async () => (await db.prepare('SELECT slug, title, content FROM pages WHERE published = 1 ORDER BY created_at DESC').all()).map(r => ({ ...r, content: json(r.content) }));
+const publicCoupons = () => db.prepare(
+  `SELECT code, discount_amount, discount_type, max_discount, min_cart, description
+   FROM coupons WHERE active = 1 AND visibility = 'public'
+   AND (starts_at IS NULL OR starts_at <= NOW()) AND (expires_at IS NULL OR expires_at >= NOW())
+   AND (max_uses = 0 OR current_uses < max_uses)
+   ORDER BY display_order, id`
+).all();
+
+// Everything a storefront page needs, in one answer. It is the same for every visitor, so Vercel may keep it for a
+// few seconds. The bag, checkout and any refused price ask with ?fresh, which is never stored. Prices and offers must
+// both load; the rest is optional.
+router.get('/store', async (req, res) => {
+  try {
+    const soft = p => p.catch(() => null);
+    const [products, offers, reviews, pages, popup, coupons] = await Promise.all([
+      catalogue(), activeOffers(), soft(approvedReviews()), soft(publishedPages()), soft(activePopup()), soft(publicCoupons()),
+    ]);
+    // Browsers always ask again. Only Vercel's own network keeps the copy.
+    res.setHeader('Cache-Control', 'fresh' in req.query ? 'no-store' : 'public, max-age=0, must-revalidate');
+    if (!('fresh' in req.query)) res.setHeader('Vercel-CDN-Cache-Control', 'max-age=15, stale-while-revalidate=45');
+    res.json({ products, offers, reviews, pages, popup, coupons });
+  } catch (err) {
+    res.status(500).set('Cache-Control', 'no-store').json({ error: 'Could not fetch the shop' });
+  }
+});
+
 router.get('/reviews', async (req, res) => {
   try {
-    const slug = req.query.product;
-    let query = 'SELECT product_slug, customer_name, rating, text, verified_purchase, created_at FROM reviews WHERE approved = 1';
-    const params = [];
-    if (slug) {
-      query += ' AND product_slug = ?';
-      params.push(slug);
-    }
-    query += ' ORDER BY created_at DESC LIMIT 20';
-    res.json(await db.prepare(query).all(...params));
+    res.json(await approvedReviews(req.query.product && String(req.query.product)));
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch reviews' });
   }
@@ -149,12 +177,7 @@ router.get('/reviews', async (req, res) => {
 
 router.get('/popups/active', async (_req, res) => {
   try {
-    const row = await db.prepare(
-      "SELECT id, title, type, content FROM popups WHERE active = 1 ORDER BY updated_at DESC LIMIT 1"
-    ).get();
-    if (!row) return res.json(null);
-    try { row.content = JSON.parse(row.content); } catch { row.content = {}; }
-    res.json(row);
+    res.json(await activePopup());
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch popup' });
   }
@@ -175,11 +198,7 @@ router.get('/pages/:slug', async (req, res) => {
 
 router.get('/pages', async (_req, res) => {
   try {
-    const rows = await db.prepare(
-      'SELECT slug, title, content FROM pages WHERE published = 1 ORDER BY created_at DESC'
-    ).all();
-    rows.forEach(r => { try { r.content = JSON.parse(r.content); } catch { r.content = {}; } });
-    res.json(rows);
+    res.json(await publishedPages());
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch pages' });
   }
@@ -195,13 +214,7 @@ router.get('/offers/active', async (_req, res) => {
 
 router.get('/coupons/public', async (_req, res) => {
   try {
-    res.json(await db.prepare(
-      `SELECT code, discount_amount, discount_type, max_discount, min_cart, description
-       FROM coupons WHERE active = 1 AND visibility = 'public'
-       AND (starts_at IS NULL OR starts_at <= NOW()) AND (expires_at IS NULL OR expires_at >= NOW())
-       AND (max_uses = 0 OR current_uses < max_uses)
-       ORDER BY display_order, id`
-    ).all());
+    res.json(await publicCoupons());
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch coupons' });
   }

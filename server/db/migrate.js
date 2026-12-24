@@ -13,9 +13,22 @@ export const splitSql = text => text
 
 // Runs each new migrations/NNN_*.sql file once, in order. A file and its _migrations record are
 // committed in one transaction, so a failure (or two servers starting together) leaves nothing half-applied.
+const files = () => fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort();
+
+// The usual case when a server starts: one question tells us there is nothing to do.
+export async function isUpToDate() {
+  try {
+    const done = new Set((await db.prepare('SELECT name FROM _migrations').all()).map(r => r.name));
+    return done.has('010_tsr200_public_visibility') && files().every(f => done.has(f.replace(/\.sql$/, '')));
+  } catch (err) {
+    if (err.code === '42P01') return false; // no such table yet: a new database
+    throw err;
+  }
+}
+
 export async function runSqlMigrations() {
   const done = new Set((await db.prepare('SELECT name FROM _migrations').all()).map(r => r.name));
-  for (const file of fs.readdirSync(dir).filter(f => f.endsWith('.sql')).sort()) {
+  for (const file of files()) {
     const name = file.replace(/\.sql$/, '');
     if (done.has(name)) continue;
     try {

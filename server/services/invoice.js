@@ -1,4 +1,3 @@
-import PDFDocument from 'pdfkit';
 import db from '../db/index.js';
 import { orderItems } from '../lib/catalogue.js';
 
@@ -46,6 +45,7 @@ export async function generateInvoice(order) {
     igst = totalTax;
   }
 
+  const { default: PDFDocument } = await import('pdfkit'); // large, so loaded only when an invoice is made
   const pdfBuffer = await new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'A4', margin: 50 });
     const chunks = [];

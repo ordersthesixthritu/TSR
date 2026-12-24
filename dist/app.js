@@ -7,6 +7,7 @@ const route = location.pathname.replace(/\/index\.html$/, '').replace(/\/$/, '')
 const app = document.querySelector('#app');
 const TSR_API = location.hostname === 'localhost' && location.port === '8765' ? 'http://localhost:3001/api' : '/api';
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const canHover = matchMedia('(hover: hover)').matches;
 const MAX_QTY = 10; // the server rejects more than 10 of one fragrance
 const WHATSAPP = '919157806069';
 const INSTAGRAM = 'https://www.instagram.com/thesixthritu/';
@@ -139,16 +140,19 @@ const priceTag = p => `<span class="price" data-price="${p.slug}">${priceText(p)
 const field = (p, key) => `<span data-field="${p.slug}.${key}">${esc(p[key])}</span>`;
 const genderLabel = p => ({ Male: 'For Him', Female: 'For Her', Unisex: 'Unisex' }[p.gender] || '');
 
-function picture(src, alt, { sizes = '(max-width: 700px) 50vw, 400px', cls = '', eager = false } = {}) {
+// Files in /products/ come in three widths: -thumb (240), -mobile (652) and full size (1086).
+// `fit` is the width for pictures shown whole, which are narrower than their frame.
+function picture(src, alt, { sizes = '(max-width: 700px) 50vw, 400px', fit = sizes, cls = '', eager = false, first = false } = {}) {
   const small = /-box\.webp$/.test(src) || (/^\/products\/[^/]+\.webp$/.test(src) && !/( 2|the-[a-z-]+)\.webp$/.test(src));
-  const set = small ? ` srcset="${encodeURI(src.replace('.webp', '-mobile.webp'))} 652w, ${encodeURI(src)} 1086w" sizes="${sizes}"` : '';
+  const at = size => encodeURI(src.replace('.webp', size + '.webp'));
+  const set = /^\/products\/[^/]+\.webp$/.test(src) ? ` srcset="${at('-thumb')} 240w, ${at('-mobile')} 652w, ${at('')} 1086w" sizes="${small ? sizes : fit}"` : '';
   cls = [cls, small && 'shot'].filter(Boolean).join(' ');
-  return `<img${cls ? ` class="${cls}"` : ''} src="${encodeURI(src)}"${set} alt="${esc(alt)}" width="1086" height="1448" decoding="async"${eager ? '' : ' loading="lazy"'}/>`;
+  return `<img${cls ? ` class="${cls}"` : ''} src="${encodeURI(src)}"${set} alt="${esc(alt)}" width="1086" height="1448" decoding="async"${eager ? '' : ' loading="lazy"'}${first ? ' fetchpriority="high"' : ''}/>`;
 }
 const cover = p => (p.gallery && p.gallery[0]) || p.image;
 
 function productCard(p) {
-  const alt = p.gallery && p.gallery[1];
+  const alt = canHover && p.gallery && p.gallery[1]; // shown on hover only, so touch screens never fetch it
   const saved = wishes.includes(p.slug);
   return `<article class="card">
     <div class="card-media">
@@ -176,7 +180,9 @@ const emptyState = (title, copy, label, path) => `<div class="empty"><h2>${title
 /* ---------- Header, navigation, footer ---------- */
 const NAV = [['/', 'Home'], ['/shop', 'Shop'], ['/collection', 'The Collection'], ['/about', 'Our Story'], ['/the-sixth-ritu', 'The Sixth Ritu'], ['/contact', 'Contact']];
 const navLink = ([path, label]) => `<a href="${path}"${route === path ? ' aria-current="page"' : ''}>${label}</a>`;
-const logo = (cls = '') => `<img${cls ? ` class="${cls}"` : ''} src="/logo.webp" alt="The Sixth Ritu" width="866" height="272"/>`;
+const logo = (cls = '', sizes = '140px') => `<img${cls ? ` class="${cls}"` : ''} src="/logo.webp" srcset="/media/logo-433.webp 433w, /logo.webp 866w" sizes="${sizes}" alt="The Sixth Ritu" width="866" height="272"/>`;
+// Phones get the part of the picture they show, cut so that `object-position: 60%` lands on the same spot.
+const PHONE = '(max-width: 480px) and (max-aspect-ratio: 5/8)';
 
 function header() {
   return `<div class="announce"><p>Complimentary shipping across India</p></div>
@@ -212,9 +218,9 @@ const socialLinks = () => `<a href="${INSTAGRAM}" target="_blank" rel="noopener 
 function footer() {
   const wide = matchMedia('(min-width: 761px)').matches;
   const col = (title, links) => `<details class="foot-col"${wide ? ' open' : ''}><summary>${title}</summary><div>${links.join('')}</div></details>`;
-  return `<footer class="footer"><div class="wrap">
+  return `<footer class="footer" data-bg><div class="wrap">
     <div class="foot-top">
-      <div class="foot-brand">${logo()}<p>Indian seasons. Timeless memories. Modern fragrances. A celebration of India’s changing seasons, bottled for today.</p><div class="social">${socialLinks()}</div></div>
+      <div class="foot-brand">${logo('', '172px')}<p>Indian seasons. Timeless memories. Modern fragrances. A celebration of India’s changing seasons, bottled for today.</p><div class="social">${socialLinks()}</div></div>
       ${col('Shop', products.map(p => link('/product/' + p.slug, esc(p.name))))}
       ${col('Explore', [link('/about', 'Our Story'), link('/the-sixth-ritu', 'The Sixth Ritu'), link('/collection', 'The Collection'), link('/journal', 'Journal'), link('/fragrance-guide', 'Fragrance Guide')])}
       ${col('Customer Care', [link('/contact', 'Contact Us'), link('/shipping', 'Shipping Policy'), link('/returns', 'Refund Policy'), link('/faq', 'FAQs'), link('/track-order', 'Track Order')])}
@@ -237,7 +243,7 @@ function homePage() {
   const picks = [['dark-monsoon', 0], ['royal-zafran-rose', 1], ['golden-ritual', 2], ['golden-leaf', 0], ['crystal-bloom', 0], ['flora-silk', 1]].map(([slug, n]) => ({ p: bySlug(slug), r: reviews[slug] && reviews[slug][n] })).filter(x => x.p && x.r);
   return main(`
   <section class="hero">
-    <div class="hero-media"><img src="/hero-roses.webp" srcset="/hero-roses-mobile.webp 768w, /hero-roses.webp 1717w" sizes="100vw" alt="Rose petals and copper vessels in an Indian perfume distillery" width="1717" height="916" fetchpriority="high"/><video muted loop playsinline preload="none" data-src="/hero-video.mp4" aria-hidden="true" tabindex="-1"></video></div>
+    <div class="hero-media"><picture><source media="${PHONE}" srcset="/media/hero-phone-816.webp 816w, /media/hero-phone-1088.webp 1088w, /media/hero-phone-1246.webp 1246w" sizes="min(63vh, 131vw)"/><img src="/hero-roses.webp" srcset="/hero-roses-mobile.webp 768w, /hero-roses.webp 1717w" sizes="100vw" alt="Rose petals and copper vessels in an Indian perfume distillery" width="1717" height="916" fetchpriority="high"/></picture><video muted loop playsinline preload="none" aria-hidden="true" tabindex="-1"></video></div>
     <div class="hero-copy"><div class="wrap"><p class="kicker">The Season of Luxury</p><h1>India knows six seasons. We imagined one more.</h1><p>Six Extrait de Parfum fragrances, crafted in India.</p><div class="hero-actions">${link('/shop', 'Shop the Collection', 'btn')}${link('/about', 'Our Story', 'text-link')}</div></div></div>
   </section>
   <section class="band"><div class="wrap">${assurance()}</div></section>
@@ -253,7 +259,7 @@ function homePage() {
   <section class="section"><div class="wrap">${sectionHead('Our Expertise', 'Mastery in Every Note', '<p>Blending tradition, nature and innovation into compositions that endure.</p>')}
     <div class="craft">${[[icon.hand, 'Handcrafted', 'Every fragrance is thoughtfully composed with precision, passion, and care.'], [icon.sun, 'Heritage', 'Inspired by timeless traditions and the rich artistry of fine perfumery.'], [icon.leaf, 'Botanicals', 'Inspired by nature’s finest flowers, woods, spices, and aromatic ingredients.'], [icon.drop, 'Small Batch', 'Thoughtfully created in small batches with attention to every detail.']].map(([i, t, d]) => `<div>${i}<h3>${t}</h3><p>${d}</p></div>`).join('')}</div></div></section>
   ${picks.length ? `<section class="section tone"><div class="wrap">${sectionHead('What They Say', 'Loved by Those Who Wear Us', railArrows('reviews'))}<div class="rail rail-reviews" data-rail="reviews" tabindex="0" aria-label="Customer reviews">${picks.map(({ p, r }) => reviewCard(r, p.name)).join('')}</div></div></section>` : ''}
-  <section class="quote"><div class="wrap"><blockquote>We do not create fragrances merely to be worn. We create them to be remembered.</blockquote></div></section>
+  <section class="quote" data-bg><div class="wrap"><blockquote>We do not create fragrances merely to be worn. We create them to be remembered.</blockquote></div></section>
   <section class="section"><div class="wrap">${sectionHead('From the Journal', 'Stories & Craft', link('/journal', `Explore the Journal${icon.arrow}`, 'text-link'))}<div class="journal-grid">${journalArticles.slice(0, 3).map(journalCard).join('')}</div></div></section>
   <section class="section insta" id="instagram"><div class="wrap"><div class="insta-card"><div><p class="kicker">Follow Our Journey</p><h2>Moments of luxury, captured on Instagram</h2></div><a class="btn btn-line" href="${INSTAGRAM}" target="_blank" rel="noopener noreferrer">${icon.instagram}@thesixthritu</a></div><div class="insta-feed" data-feed></div></div></section>`);
 }
@@ -289,7 +295,7 @@ function productPage(p) {
   const notes = [['Top Notes', 'The opening impression', p.topNotes], ['Heart Notes', 'The character of the fragrance', p.heartNotes], ['Base Notes', 'The lasting foundation', p.baseNotes]].filter(n => n[2] && n[2].length);
   const faqs = productFAQs[p.slug] || [];
   return main(`<div class="wrap product">
-    <div class="gallery"><div class="gallery-view"><div class="gallery-track" data-gallery tabindex="0" aria-label="${esc(p.name)} images">${shots.map((s, i) => `<div>${picture(s, /the-(luxury-experience|five-vows)\./.test(s) || i < 3 ? alts[i] || p.name : `${p.name}, image ${i + 1}`, { sizes: '(max-width: 900px) 100vw, 600px', eager: i === 0 })}</div>`).join('')}</div>${shots.length > 1 ? `<button class="round-btn gallery-prev" data-shot-step="-1" aria-label="Previous image">${icon.back}</button><button class="round-btn gallery-next" data-shot-step="1" aria-label="Next image">${icon.chevron}</button>` : ''}</div>
+    <div class="gallery"><div class="gallery-view"><div class="gallery-track" data-gallery tabindex="0" aria-label="${esc(p.name)} images">${shots.map((s, i) => `<div>${picture(s, /the-(luxury-experience|five-vows)\./.test(s) || i < 3 ? alts[i] || p.name : `${p.name}, image ${i + 1}`, { sizes: '(max-width: 900px) 100vw, 600px', fit: '(max-width: 900px) 71vw, 440px', eager: i === 0, first: i === 0 })}</div>`).join('')}</div>${shots.length > 1 ? `<button class="round-btn gallery-prev" data-shot-step="-1" aria-label="Previous image">${icon.back}</button><button class="round-btn gallery-next" data-shot-step="1" aria-label="Next image">${icon.chevron}</button>` : ''}</div>
       ${shots.length > 1 ? `<div class="gallery-thumbs">${shots.map((s, i) => `<button data-shot="${i}" aria-label="Show image ${i + 1}" aria-current="${i === 0}">${picture(s, '', { sizes: '72px' })}</button>`).join('')}</div>` : ''}</div>
     <div class="buy">
       <nav class="crumbs" aria-label="Breadcrumb">${link('/', 'Home')}<i aria-hidden="true">/</i>${link('/shop', 'Shop')}<i aria-hidden="true">/</i><span aria-current="page">${esc(p.name)}</span></nav>
@@ -381,14 +387,17 @@ function refreshBag() {
   const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : '';
   const typed = $('[data-coupon-form] input')?.value;
   const setRegion = (el, html) => {
-    if (!el) return;
+    if (!el || el.shown === html) return;
+    el.shown = html;
     const top = el.scrollTop, left = $('[data-rail="recs"]', el)?.scrollLeft || 0;
     el.innerHTML = html; el.scrollTop = top;
     const rail = $('[data-rail="recs"]', el); if (rail) rail.scrollLeft = left;
   };
   const list = `<ul class="lines">${P.lines.map(bagLine).join('')}</ul>`;
-  setRegion($('[data-bag-scroll]'), has ? bagStages(P) + bagBanner(P) + list + bagRecs(P) + bagCoupon(P) + bagTotals(P) : emptyBag());
-  setRegion($('[data-bag-foot]'), has ? payRow(P) + checkoutLink() + trustRow() : '');
+  if (openLayer.current?.id === 'bag') { // a closed drawer is drawn when it opens
+    setRegion($('[data-bag-scroll]'), has ? bagStages(P) + bagBanner(P) + list + bagRecs(P) + bagCoupon(P) + bagTotals(P) : emptyBag());
+    setRegion($('[data-bag-foot]'), has ? payRow(P) + checkoutLink() + trustRow() : '');
+  }
   setRegion($('[data-cart-page]'), has ? `<div class="cart-main">${bagStages(P)}${bagBanner(P)}${list}${bagRecs(P)}</div><aside class="cart-side">${bagCoupon(P)}${bagTotals(P)}${payRow(P)}${checkoutLink()}${trustRow()}</aside>` : emptyBag());
   setRegion($('[data-order]'), has ? orderSummary(P) : '');
   $('[data-bag-foot]')?.toggleAttribute('hidden', !has);
@@ -504,10 +513,10 @@ async function startPayment(form) {
   try {
     const res = await fetch(TSR_API + '/payments/create-order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: P.lines.map(l => ({ slug: l.slug, qty: l.qty })), coupon: P.couponSaving ? coupon : '', customer, paymentMethod: 'prepaid', expectedTotal: P.total }) });
     const data = await res.json().catch(() => ({}));
-    if (res.status === 409) await sync();
+    if (res.status === 409) await sync(true);
     if (!res.ok) return fail(data.error || 'We could not place your order. Please try again.');
     // The server decides the amount. Never open payment for a figure the customer has not seen.
-    if (data.amount !== P.total) { await sync(); return fail('Prices were updated. Please review the new total before paying.'); }
+    if (data.amount !== P.total) { await sync(true); return fail('Prices were updated. Please review the new total before paying.'); }
     await loadRazorpay();
     new window.Razorpay({
       key: data.keyId, amount: data.amount, currency: data.currency, order_id: data.orderId, name: 'The Sixth Ritu', description: 'Luxury Fragrances', image: '/logo.png',
@@ -590,6 +599,7 @@ function openLayer(id) {
   const from = openLayer.current ? openLayer.from : document.activeElement;
   if (openLayer.current) closeLayer(false);
   openLayer.current = el; openLayer.from = from;
+  if (id === 'bag') refreshBag();
   document.documentElement.style.setProperty('--gutter', innerWidth - document.documentElement.clientWidth + 'px');
   document.documentElement.classList.add('locked');
   el.inert = false; el.classList.add('open'); $('.backdrop').classList.add('open');
@@ -632,7 +642,7 @@ function playIntro() {
     if (route !== '/' || sessionStorage.getItem('tsr-loader') || reducedMotion) return done();
     sessionStorage.setItem('tsr-loader', '1');
     const el = document.createElement('div');
-    el.className = 'intro'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = `${logo()}<i></i><span>The Season of Luxury</span>`;
+    el.className = 'intro'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = `${logo('', '260px')}<i></i><span>The Season of Luxury</span>`;
     document.body.append(el);
     setTimeout(() => el.classList.add('leave'), 1900);
     setTimeout(() => { el.remove(); done(); }, 2500);
@@ -670,7 +680,8 @@ function setupInstagram() {
     slot.append(widget);
     // The widget draws inside a shadow root. Reveal it only once real posts have loaded; until then the follow card stands alone.
     const loaded = () => [widget, ...$$('*', widget)].some(el => [el, el.shadowRoot].some(root => root && $$('img', root).filter(i => i.naturalWidth > 100).length > 1));
-    const timer = setInterval(() => { if (loaded()) { clearInterval(timer); $('#instagram').classList.add('live'); } }, 300);
+    let tries = 0;
+    const timer = setInterval(() => { if (loaded()) { clearInterval(timer); $('#instagram').classList.add('live'); } else if (++tries > 200) clearInterval(timer); }, 300);
     const s = document.createElement('script');
     s.src = 'https://elfsightcdn.com/platform.js'; s.async = true; s.onerror = () => clearInterval(timer);
     document.head.append(s);
@@ -682,7 +693,7 @@ const railOf = name => $$(`[data-rail="${name}"]`).find(r => r.offsetParent);
 const moveRail = (name, dir) => { const r = railOf(name); if (r) r.scrollBy({ left: dir * Math.max(160, r.clientWidth * .8), behavior: reducedMotion ? 'auto' : 'smooth' }); };
 let pdpQty = 1;
 const clicks = {
-  open: (el, v) => openLayer(v), close: () => closeLayer(), retry: () => sync(),
+  open: (el, v) => openLayer(v), close: () => closeLayer(), retry: () => sync(true),
   add: (el, v) => addToBag(v, 'useQty' in el.dataset ? pdpQty : 1),
   qty: (el, v) => changeQty(v, +el.dataset.step), remove: (el, v) => removeLine(v), quick: (el, v) => quickView(v),
   coupon: (el, v) => applyCoupon(v), couponRemove: () => removeCoupon(),
@@ -778,11 +789,19 @@ function setupPage() {
     if (foot) new IntersectionObserver(([e]) => document.body.classList.toggle('at-footer', e.isIntersecting)).observe(foot);
     if (!reducedMotion) {
       const io = new IntersectionObserver(list => list.forEach(e => { if (e.isIntersecting) { e.target.classList.remove('pre'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -6% 0px' });
-      $$('.section-head,.grid-products,.story,.craft,.seasons,.look,.insta-card').forEach(el => { if (el.getBoundingClientRect().top > innerHeight) { el.classList.add('pre'); io.observe(el); } });
+      $$('.section-head,.grid-products,.story,.craft,.seasons,.look,.insta-card').filter(el => el.getBoundingClientRect().top > innerHeight).forEach(el => { el.classList.add('pre'); io.observe(el); });
     }
   }
+  // Large background pictures are fetched shortly before they scroll into view.
+  const bg = 'IntersectionObserver' in window && new IntersectionObserver(list => list.forEach(e => { if (e.isIntersecting) { e.target.classList.add('bg-in'); bg.unobserve(e.target); } }), { rootMargin: '1000px' });
+  $$('[data-bg]:not(.bg-in)').forEach(el => bg ? bg.observe(el) : el.classList.add('bg-in'));
   const video = $('.hero video');
-  if (video && !reducedMotion && !navigator.connection?.saveData) setTimeout(() => { video.src = video.dataset.src; video.addEventListener('playing', () => video.classList.add('on'), { once: true }); video.play().catch(() => {}); }, matchMedia('(max-width: 900px)').matches ? 8000 : 2500);
+  if (video && !reducedMotion && !navigator.connection?.saveData) setTimeout(() => {
+    video.addEventListener('playing', () => video.classList.add('on'), { once: true });
+    // The film loads and plays only while the hero is on screen, so scrolling the page never pays for it.
+    const play = on => { if (!on) return video.pause(); if (!video.src) video.src = matchMedia(PHONE).matches ? '/media/hero-phone.mp4' : '/media/hero-1080.mp4'; video.play().catch(() => {}); };
+    if ('IntersectionObserver' in window) new IntersectionObserver(([e]) => play(e.isIntersecting)).observe(video); else play(true);
+  }, matchMedia('(max-width: 900px)').matches ? 8000 : 2500);
   setupInstagram();
 }
 
@@ -811,14 +830,16 @@ function paintCatalogue() {
   $$('[data-price]').forEach(el => { const p = bySlug(el.dataset.price); if (p) el.innerHTML = priceText(p); });
   $$('[data-field]').forEach(el => { const [slug, key] = el.dataset.field.split('.'), p = bySlug(slug); if (p && el.textContent !== p[key]) el.textContent = p[key]; });
 }
-async function sync() {
+// Everything the page needs, in one request. On the bag and checkout pages, and after a price was refused, it comes
+// straight from the database; elsewhere it may be up to a minute old. The server prices every order again either way.
+const liveOnly = ['/cart', '/checkout'].includes(route);
+async function sync(fresh = liveOnly) {
   if (pricingState === 'error') { pricingState = 'loading'; paintCatalogue(); refreshBag(); }
-  const soft = path => getJSON(path).catch(() => null);
-  const extras = Promise.all([soft('/public/reviews'), soft('/public/pages'), soft('/public/popups/active'), soft('/public/coupons/public')]);
-  let repaint = false;
+  let repaint = false, extras = {};
   try {
     // Products and offers must both load before any amount can be paid.
-    const [rows, offers, hit] = await Promise.all([getJSON('/public/products'), getJSON('/public/offers/active'), coupon ? fetchCoupon(coupon) : null]);
+    const [store, hit] = await Promise.all([getJSON('/public/store' + (fresh ? '?fresh=' + Date.now() : '')), coupon ? fetchCoupon(coupon) : null]);
+    const { products: rows, offers } = extras = store;
     if (!rows.length) throw new Error('empty catalogue');
     repaint = applyCatalogue(rows); activeOffers = offers; pricingState = 'ready';
     if (hit) couponInfo = hit.info; else if (coupon) { coupon = ''; couponInfo = null; persist(); }
@@ -828,8 +849,7 @@ async function sync() {
     if (JSON.stringify(known) !== JSON.stringify(cart)) { cart = known; persist(); }
   } catch { pricingState = 'error'; }
   if (repaint || (pricingState === 'error' && route.startsWith('/product/') && !bySlug(route.split('/').pop()))) paintMain(); else paintCatalogue();
-  refreshBag();
-  const [revs, pages, popup, coupons] = await extras;
+  const { reviews: revs, pages, popup, coupons } = extras;
   publicCoupons = coupons || []; cmsPopup = popup;
   let copyChanged = false;
   if (revs && revs.length) {

@@ -1,8 +1,9 @@
 import db from './index.js';
 import bcrypt from 'bcryptjs';
-import { runSqlMigrations } from './migrate.js';
+import { runSqlMigrations, isUpToDate } from './migrate.js';
 
 export async function initDatabase() {
+  if (await isUpToDate()) return;
   const schemaCheck = await db.prepare(
     "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename = 'admins'"
   ).get();

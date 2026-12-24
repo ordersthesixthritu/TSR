@@ -162,18 +162,46 @@ You can manually change the "Order Status" or "Payment Status" columns in the Or
 
 ---
 
-## Updating the Script
+## Updating the Script (about 3 minutes)
 
-When you update the Apps Script code:
+Do this signed in to Google as **orders.thesixthritu@gmail.com**, the account that sends the shop's emails.
 
-1. Paste the new code in the editor.
-2. Save.
-3. Go to **Deploy > Manage deployments**.
-4. Click the pencil icon on your deployment.
-5. Change **Version** to "New version".
-6. Click **Deploy**.
+1. Open the **The Sixth Ritu: Orders** spreadsheet and choose **Extensions > Apps Script**.
+2. Open `Code.gs`. Click inside the code, press **Ctrl+A**, then **Delete**.
+3. Paste the whole of the new `Code.gs` from this folder and press **Ctrl+S**.
+4. Click **Deploy > Manage deployments**.
+5. Click the **pencil** on the existing Web app deployment.
+6. Under **Version** choose **New version**. Leave "Execute as: Me" and "Who has access: Anyone" as they are.
+7. Click **Deploy**. If Google asks you to authorise, choose the orders account and allow it.
 
-The web app URL stays the same.
+Do not use "New deployment". It creates a different address and the website would keep using the old script.
+Do not change `AUTH_TOKEN` or the Settings tab.
+
+**Check it worked:** in the admin panel open **System**. "Google script" should say **Up to date**. Then press
+**Send a test email to the shop**. The email goes to the Business Email in the Settings tab.
+
+To go back: **Deploy > Manage deployments > pencil > Version**, choose the previous version, **Deploy**.
+
+---
+
+## Which emails are sent, and when
+
+| Email | Sent to | When |
+|---|---|---|
+| Order confirmation | Customer | The payment is verified |
+| Invoice with PDF | Customer | The payment is verified, or you create or resend it in the admin panel |
+| New order alert | Shop | The payment is verified |
+| Shipping confirmation | Customer | You change the order to **shipped** |
+| Tracking details | Customer | You save new tracking on an order that is already shipped |
+| Delivered, cancelled, refunded | Customer | You change the order to that status |
+| Website enquiry | Shop | Someone sends the contact form (at most 30 alerts a day) |
+
+- Save the tracking number **before** choosing "shipped", and both arrive in one email.
+- Each event sends one email only. The **Email Log** tab and the website both remember what was sent.
+- Orders that were never paid never trigger a customer email.
+- A failed email appears in the admin panel under **System** with a **Try again** button, and is retried once a day for three days.
+- The words and design live on the website (`server/lib/email-templates.js`), so changing them does not need a script update.
+- A normal Gmail account can send about 100 emails a day from a script.
 
 ---
 

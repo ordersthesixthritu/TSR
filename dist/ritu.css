@@ -67,7 +67,7 @@ summary::-webkit-details-marker { display: none; }
 .skip-link { position: fixed; left: 12px; top: -60px; z-index: 200; background: var(--brown); color: #fff; padding: 10px 16px; border-radius: var(--r); }
 .skip-link:focus { top: 12px; }
 /* Pre-rendered copy, visible until the script takes over */
-#app:not([data-ready]) { max-width: 1280px; margin-inline: auto; padding: 24px var(--pad); }
+#app:not([data-ready]) { padding: 24px max(var(--pad), calc(50vw - 640px + var(--pad))); }
 #app:not([data-ready]) > * + * { margin-top: 12px; }
 
 .section { padding-block: var(--section); }
@@ -251,6 +251,7 @@ img.shot.shot.shot { aspect-ratio: 1 / 1.08; object-fit: cover; object-position:
 .stars { color: var(--gold); letter-spacing: 2px; font-size: .875rem; line-height: 1; }
 .stars i { color: var(--line); font-style: normal; }
 
+[data-bg]:not(.bg-in) { background-image: none !important; } /* app.js adds .bg-in just before it scrolls into view */
 .quote { background: var(--maroon) url(/footer-maroon-bg.webp) center / cover; color: #f8ead4; text-align: center; padding-block: clamp(44px, 5.4vw, 76px); }
 .quote blockquote { max-width: 22em; margin-inline: auto; font: italic 500 clamp(1.5rem, 1.25rem + 1.2vw, 2.125rem)/1.32 var(--serif); text-wrap: balance; }
 

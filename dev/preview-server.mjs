@@ -19,6 +19,7 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 function api(url, res) {
   const send = (body, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
   const p = url.pathname.replace('/api/public/', '');
+  if (p === 'store') return send({ products: fx.products.map(x => ({ ...x, price: live ? 149900 : 119900 })), offers: live ? [] : fx.offers, coupons: fx.publicCoupons, reviews: [], pages: [], popup: null });
   if (p === 'products') return send(fx.products.map(x => ({ ...x, price: live ? 149900 : 119900 })));
   if (p === 'offers/active') return send(live ? [] : fx.offers);
   if (p === 'coupons/public') return send(fx.publicCoupons);

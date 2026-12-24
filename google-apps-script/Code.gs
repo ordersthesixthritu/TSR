@@ -18,13 +18,17 @@
 // CONFIGURATION
 // ---------------------------------------------------------------------------
 
+// Shown in the admin panel under System, so you can see that an update has been deployed.
+var SCRIPT_VERSION = 2;
+
 var SHEET_NAMES = {
   ORDERS: 'Orders',
   CUSTOMERS: 'Customers',
   PAYMENTS: 'Payments',
   INVOICES: 'Invoices',
   FAILED: 'Failed Automations',
-  SETTINGS: 'Settings'
+  SETTINGS: 'Settings',
+  EMAILS: 'Email Log'
 };
 
 var ORDERS_HEADERS = [
@@ -57,6 +61,8 @@ var FAILED_HEADERS = [
 ];
 
 var SETTINGS_HEADERS = ['Setting', 'Value'];
+
+var EMAILS_HEADERS = ['Event', 'Sent At', 'To', 'Subject'];
 
 var DEFAULT_SETTINGS = [
   ['Business Name', 'The Sixth Ritu'],
@@ -98,7 +104,10 @@ function doPost(e) {
         result = addOrderToSheet(data);
         break;
       case 'updateOrder':
-        result = updateOrderStatus(data.orderNumber, data.status, data.paymentStatus);
+        result = updateOrderStatus(data.orderNumber, data.status, data.paymentStatus, data.trackingNumber, data.courier);
+        break;
+      case 'sendEmail':
+        result = sendOnce(data);
         break;
       case 'updatePayment':
         result = updatePaymentRecord(data);
@@ -125,7 +134,7 @@ function doPost(e) {
 }
 
 function doGet() {
-  return jsonResponse({ status: 'ok', service: 'The Sixth Ritu Order Sync + Email' });
+  return jsonResponse({ status: 'ok', service: 'The Sixth Ritu Order Sync + Email', version: SCRIPT_VERSION });
 }
 
 function jsonResponse(obj, code) {
@@ -149,7 +158,39 @@ function processNewOrder(data) {
     logFailedAutomation({ jobType: 'sheet_sync', orderId: data.orderNumber, error: err.message });
   }
 
-  // 2. Send customer confirmation email
+  // 2. The website sends finished emails. Each has its own event key and goes out once only.
+  if (data.messages) {
+    results.messages = data.messages.map(function (m) {
+      try {
+        return sendOnce(m);
+      } catch (err) {
+        logFailedAutomation({ jobType: 'email', orderId: data.orderNumber, error: m.key + ': ' + err.message });
+        return { key: m.key, error: err.message };
+      }
+    });
+    if (data.invoiceNumber) {
+      var invoiceMail = results.messages.filter(function (r) { return r.key === 'invoice:' + data.invoiceNumber; })[0];
+      try {
+        addInvoiceRecord({
+          invoiceNumber: data.invoiceNumber,
+          orderId: data.orderNumber,
+          customer: data.customerName,
+          invoiceTotal: data.finalTotal,
+          pdfLink: data.invoiceLink || '',
+          emailStatus: invoiceMail && !invoiceMail.error ? 'sent' : 'failed'
+        });
+      } catch (err) {
+        logFailedAutomation({ jobType: 'invoice_record', orderId: data.orderNumber, error: err.message });
+      }
+    }
+    return results;
+  }
+
+  // Everything below is only used by older versions of the website.
+  // An order that is already in the sheet has already had its emails.
+  if (results.sheet && results.sheet.reason === 'duplicate') return results;
+
+  // Send customer confirmation email
   try {
     results.customerEmail = sendCustomerConfirmation(data);
   } catch (err) {
@@ -189,6 +230,64 @@ function processNewOrder(data) {
   }
 
   return results;
+}
+
+// ---------------------------------------------------------------------------
+// EMAIL: SEND ONE EMAIL, ONCE
+// ---------------------------------------------------------------------------
+
+// message: { key, to, subject, text, html, replyTo, attachments: [{ name, type, data (base64) }] }
+// `key` names the event, for example "shipped:TSR-ABC". A key found in the Email Log is never sent again.
+// `to` may be 'owner', which means the Business Email in the Settings tab.
+function sendOnce(message) {
+  var key = String(message.key || '');
+  if (!key || !message.subject || !message.html) throw new Error('Incomplete email');
+
+  var to = message.to === 'owner' ? ownerAddress() : String(message.to || '').trim();
+  if (!/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(to)) throw new Error('No valid email address');
+
+  // One at a time, so two requests for the same event cannot both send.
+  var lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    var log = emailLog();
+    var last = log.getLastRow();
+    if (last > 1) {
+      var keys = log.getRange(2, 1, last - 1, 1).getValues();
+      for (var i = keys.length - 1; i >= 0; i--) {
+        if (String(keys[i][0]) === key) return { key: key, duplicate: true, to: to };
+      }
+    }
+
+    var options = { htmlBody: message.html, name: 'The Sixth Ritu' };
+    if (message.replyTo) options.replyTo = message.replyTo;
+    if (message.attachments && message.attachments.length) {
+      options.attachments = message.attachments.map(function (a) {
+        return Utilities.newBlob(Utilities.base64Decode(a.data), a.type, a.name);
+      });
+    }
+    GmailApp.sendEmail(to, message.subject, message.text || '', options);
+
+    log.appendRow([key, Utilities.formatDate(new Date(), 'Asia/Kolkata', 'dd/MM/yyyy HH:mm:ss'), to, safeCell(message.subject)]);
+    SpreadsheetApp.flush();
+    return { key: key, sent: true, to: to };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function ownerAddress() {
+  return getSettingValue('Business Email') || Session.getEffectiveUser().getEmail();
+}
+
+function emailLog() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName(SHEET_NAMES.EMAILS) || createSheetWithHeaders(ss, SHEET_NAMES.EMAILS, EMAILS_HEADERS);
+}
+
+// Text typed by a visitor must never be read as a formula by the sheet.
+function safeCell(value) {
+  return String(value || '').replace(/^[=+\-@]/, "'$&");
 }
 
 // ---------------------------------------------------------------------------
@@ -605,7 +704,7 @@ function addOrderToSheet(orderData) {
   return { action: 'added', orderNumber: orderData.orderNumber };
 }
 
-function updateOrderStatus(orderNumber, status, paymentStatus) {
+function updateOrderStatus(orderNumber, status, paymentStatus, trackingNumber, courier) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var ordersSheet = ss.getSheetByName(SHEET_NAMES.ORDERS);
   if (!ordersSheet) throw new Error('Orders sheet not found.');
@@ -623,6 +722,8 @@ function updateOrderStatus(orderNumber, status, paymentStatus) {
   if (paymentStatus) {
     ordersSheet.getRange(row, 19).setValue(paymentStatus.toUpperCase());
   }
+  if (trackingNumber) ordersSheet.getRange(row, 25).setValue(safeCell(trackingNumber));
+  if (courier) ordersSheet.getRange(row, 26).setValue(safeCell(courier));
   ordersSheet.getRange(row, 27).setValue(now);
 
   if (paymentStatus) {
