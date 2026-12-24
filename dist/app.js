@@ -143,7 +143,7 @@ const offText = p => { const off = wasPrice(p) && Math.floor((1 - p.paise / p.wa
 const priceAndWas = p => priceText(p) + (wasPrice(p) ? ` <del><span class="sr-only">Original price </span>${rupees(p.wasPaise)}</del>` : '');
 const addButton = (p, cls = '', attrs = '') => p.soldOut ? `<button class="btn${cls}" disabled>Sold Out</button>` : `<button class="btn${cls}" data-add="${p.slug}"${attrs}>Add to Bag</button>`;
 const priceTag = p => `<span class="price" data-price="${p.slug}">${priceAndWas(p)}</span>`;
-const offBadge = p => `<span class="off" data-off="${p.slug}">${offText(p)}</span>`;
+const offBadge = p => `<span class="saving-tag" data-off="${p.slug}">${offText(p)}</span>`;
 const field = (p, key) => `<span data-field="${p.slug}.${key}">${esc(p[key])}</span>`;
 const genderLabel = p => ({ Male: 'For Him', Female: 'For Her', Unisex: 'Unisex' }[p.gender] || '');
 
