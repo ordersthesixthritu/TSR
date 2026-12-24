@@ -444,9 +444,11 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: 0 var(--v3-gx);
-  min-height: 200px;
+  min-height: 0;
   overflow: hidden;
 }
+.v3-elfsight-wrap:empty { display: none; }
+.v3-elfsight-wrap [data-elfsight-app-lazy]:empty { min-height: 0; }
 .v3-instagram-cta {
   text-align: center;
   margin-top: clamp(20px, 3vw, 36px);
@@ -914,7 +916,7 @@
   .v3-social-row div { flex: 0 0 calc(33.33% - 4px); }
   .v3-instagram { padding: var(--v3-sy) 0; }
   .v3-instagram-head { margin-bottom: clamp(12px, 2.5vw, 20px); }
-  .v3-elfsight-wrap { padding: 0 12px; min-height: 150px; }
+  .v3-elfsight-wrap { padding: 0 12px; min-height: 0; }
   .v3-instagram-cta { margin-top: clamp(10px, 2.5vw, 20px); }
   .v3-btn-ig { padding: 9px 22px; font-size: 0.72rem; }
 

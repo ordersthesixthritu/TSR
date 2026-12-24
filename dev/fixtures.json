@@ -1,0 +1,162 @@
+{
+ "products": [
+  {
+   "slug": "dark-monsoon",
+   "name": "Dark Monsoon",
+   "subtitle": "The Power After the Storm",
+   "character": "Deep • Earthy • Mysterious",
+   "notes": "Rain • Earth • Oud",
+   "description": "Deep, atmospheric and quietly commanding. Dark Monsoon captures the feeling of rain settling into the earth — where freshness meets depth and oud leaves behind a powerful, lingering presence.",
+   "image": "/products/dark Monsoon.png",
+   "mood": "bold",
+   "gender": "Male",
+   "category_id": null,
+   "category_slug": null,
+   "category_name": null
+  },
+  {
+   "slug": "royal-zafran-rose",
+   "name": "Royal Zafran Rose",
+   "subtitle": "A Royal Evening Ritual",
+   "character": "Rich • Floral • Opulent",
+   "notes": "Saffron • Rose • Amber",
+   "description": "Opulent and regal. Royal Zafran Rose pairs the warmth of Indian saffron with the depth of heritage rose — a fragrance that lingers like a rich evening melody.",
+   "image": "/products/royal zefran rose.png",
+   "mood": "warm",
+   "gender": "Unisex",
+   "category_id": null,
+   "category_slug": null,
+   "category_name": null
+  },
+  {
+   "slug": "golden-ritual",
+   "name": "Golden Ritual",
+   "subtitle": "The Evening You Deserve",
+   "character": "Warm • Sensual • Enveloping",
+   "notes": "Amber • Vanilla • Sandalwood",
+   "description": "Warm, enveloping and deeply personal. Golden Ritual captures the feeling of a perfect evening — where amber and vanilla meet sandalwood in a quiet celebration of presence.",
+   "image": "/products/golden ritual.png",
+   "mood": "warm",
+   "gender": "Unisex",
+   "category_id": null,
+   "category_slug": null,
+   "category_name": null
+  },
+  {
+   "slug": "golden-leaf",
+   "name": "Golden Leaf",
+   "subtitle": "The Brightness of a New Day",
+   "character": "Bright • Fresh • Uplifting",
+   "notes": "Citrus • Green Tea • Vetiver",
+   "description": "Bright, optimistic and effortlessly uplifting. Golden Leaf captures the clarity of morning light — where citrus freshness meets green tea and settles into a grounded vetiver base.",
+   "image": "/products/golden leaf.png",
+   "mood": "fresh",
+   "gender": "Male",
+   "category_id": null,
+   "category_slug": null,
+   "category_name": null
+  },
+  {
+   "slug": "crystal-bloom",
+   "name": "Crystal Bloom",
+   "subtitle": "The Clarity of Morning Light",
+   "character": "Clean • Luminous • Airy",
+   "notes": "White Floral • Dew • Musk",
+   "description": "Clean, luminous and quietly beautiful. Crystal Bloom captures the first light of morning — where white florals meet a delicate dewdrop freshness and settle into a soft, lasting musk.",
+   "image": "/products/crystal bloom.png",
+   "mood": "fresh",
+   "gender": "Male",
+   "category_id": null,
+   "category_slug": null,
+   "category_name": null
+  },
+  {
+   "slug": "flora-silk",
+   "name": "Flora Silk",
+   "subtitle": "Where Softness Meets Strength",
+   "character": "Soft • Floral • Graceful",
+   "notes": "Jasmine • Peony • Silk Musk",
+   "description": "Soft, graceful and quietly confident. Flora Silk weaves jasmine and peony into a delicate bouquet — a fragrance that feels like wearing silk against the skin.",
+   "image": "/products/flora silk.png",
+   "mood": "floral",
+   "gender": "Female",
+   "category_id": null,
+   "category_slug": null,
+   "category_name": null
+  }
+ ],
+ "offers": [
+  {
+   "id": -1,
+   "type": "combo",
+   "title": "Pick Any 2",
+   "description": "",
+   "pick_count": 2,
+   "combo_price": 224900,
+   "eligible_products": [
+    "dark-monsoon",
+    "royal-zafran-rose",
+    "golden-ritual",
+    "golden-leaf",
+    "crystal-bloom",
+    "flora-silk"
+   ],
+   "allow_duplicates": 0,
+   "starts_at": null,
+   "ends_at": null
+  },
+  {
+   "id": -2,
+   "type": "combo",
+   "title": "Pick Any 3",
+   "description": "",
+   "pick_count": 3,
+   "combo_price": 324900,
+   "eligible_products": [
+    "dark-monsoon",
+    "royal-zafran-rose",
+    "golden-ritual",
+    "golden-leaf",
+    "crystal-bloom",
+    "flora-silk"
+   ],
+   "allow_duplicates": 0,
+   "starts_at": null,
+   "ends_at": null
+  }
+ ],
+ "publicCoupons": [
+  {
+   "code": "TSR200",
+   "discount_amount": 20000,
+   "discount_type": "fixed",
+   "description": "₹200 off on orders above ₹1,499"
+  }
+ ],
+ "coupons": {
+  "TSR200": {
+   "valid": true,
+   "code": "TSR200",
+   "discount": 20000,
+   "discountType": "fixed",
+   "maxDiscount": 0,
+   "minCart": 149900
+  },
+  "PREVIEW30": {
+   "valid": true,
+   "code": "PREVIEW30",
+   "discount": 30,
+   "discountType": "percentage",
+   "maxDiscount": 0,
+   "minCart": 0
+  },
+  "PREVIEW5": {
+   "valid": true,
+   "code": "PREVIEW5",
+   "discount": 5,
+   "discountType": "percentage",
+   "maxDiscount": 0,
+   "minCart": 0
+  }
+ }
+}

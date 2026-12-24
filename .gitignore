@@ -8,6 +8,7 @@ server/data/
 *.db
 *.json.key
 service-account*.json
+server/db-backup-*.json
 .DS_Store
 Thumbs.db
 *.zip
