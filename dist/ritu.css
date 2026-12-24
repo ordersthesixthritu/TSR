@@ -398,8 +398,10 @@ img.shot.shot.shot { aspect-ratio: 1 / 1.08; object-fit: cover; object-position:
 
 .intro { position: fixed; inset: 0; z-index: 150; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--ivory); transition: opacity .55s; }
 .intro.leave { opacity: 0; }
-.intro img { width: min(260px, 62vw); animation: intro-in .8s var(--ease) both; }
-.intro i { width: 120px; height: 1px; background: var(--gold); transform-origin: left; animation: intro-line 1.6s var(--ease) both; }
+.intro img { width: min(260px, 62vw); opacity: 0; }
+.intro i { width: 120px; height: 1px; background: var(--gold); transform-origin: left; transform: scaleX(0); }
+.intro.go img { opacity: 1; animation: intro-in .8s var(--ease); }
+.intro.go i { transform: none; animation: intro-line 1.3s ease-in-out; }
 .intro span { font: italic 500 1.125rem var(--serif); color: var(--muted); }
 @keyframes intro-in { from { opacity: 0; } }
 @keyframes intro-line { from { transform: scaleX(0); } }

@@ -598,6 +598,7 @@ function openLayer(id) {
   if (!el || openLayer.current === el) return;
   const from = openLayer.current ? openLayer.from : document.activeElement;
   if (openLayer.current) closeLayer(false);
+  welcomeGift.stop();
   openLayer.current = el; openLayer.from = from;
   if (id === 'bag') refreshBag();
   document.documentElement.style.setProperty('--gutter', innerWidth - document.documentElement.clientWidth + 'px');
@@ -615,6 +616,7 @@ function closeLayer(restore = true) {
   document.documentElement.classList.remove('locked');
   $$(`[aria-controls="${el.id}"][aria-expanded]`).forEach(b => b.setAttribute('aria-expanded', 'false'));
   if (restore && openLayer.from?.isConnected) openLayer.from.focus({ preventScroll: true });
+  if (el.id === 'welcome') welcomeGift.rest(); else welcomeGift.start();
 }
 function trapFocus(e, el) {
   const items = $$('a[href],button:not(:disabled),input:not(:disabled),select,textarea,summary,[tabindex="0"]', el).filter(x => x.offsetParent && x.tabIndex >= 0);
@@ -636,35 +638,50 @@ function whatsappWidget() {
   return `<div class="wa" data-wa><div class="wa-card" id="wa-card" hidden><p><strong>How can we help?</strong>We reply on WhatsApp.</p>${topics.map(([l, m]) => `<a href="${waUrl('Hello The Sixth Ritu! ' + m)}" target="_blank" rel="noopener noreferrer">${l}${icon.chevron}</a>`).join('')}</div><button class="wa-btn" data-wa-toggle aria-expanded="false" aria-controls="wa-card" aria-label="Chat on WhatsApp">${icon.whatsapp}</button></div>`;
 }
 
-/* ---------- Intro and welcome gift (homepage intro once per session) ---------- */
-function playIntro() {
-  return new Promise(done => {
-    if (route !== '/' || sessionStorage.getItem('tsr-loader') || reducedMotion) return done();
-    sessionStorage.setItem('tsr-loader', '1');
-    const el = document.createElement('div');
-    el.className = 'intro'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = `${logo('', '260px')}<i></i><span>The Season of Luxury</span>`;
-    document.body.append(el);
-    setTimeout(() => el.classList.add('leave'), 1900);
-    setTimeout(() => { el.remove(); done(); }, 2500);
-  });
-}
+/* ---------- Welcome gift ----------
+   One controller and one timer. The visitor sees the gift once; showing or closing it rests it for the session and 24 hours, a saved form for good.
+   The intro itself is a small script in index.html, so it is on screen before this file has loaded. */
+const welcomeGift = {
+  timer: 0,
+  wait: 2500,
+  resting() {
+    try { const v = localStorage.getItem('tsr-welcome'); return !!sessionStorage.getItem('tsr-popup-seen') || v === 'done' || +v > Date.now(); }
+    catch { return true; } // without storage it could not be remembered, so it is not shown
+  },
+  rest(forGood) {
+    try {
+      sessionStorage.setItem('tsr-popup-seen', '1');
+      if (forGood) localStorage.setItem('tsr-welcome', 'done');
+      else if (localStorage.getItem('tsr-welcome') !== 'done') localStorage.setItem('tsr-welcome', Date.now() + 864e5);
+    } catch {}
+  },
+  stop() { clearTimeout(this.timer); },
+  start() {
+    this.stop();
+    if (!['/checkout', '/order-confirmed', '/cart'].includes(route) && !this.resting()) this.timer = setTimeout(() => this.open(), this.wait);
+  },
+  open() {
+    if (this.resting()) return;
+    if (openLayer.current || document.hidden || document.activeElement?.matches('input,select,textarea')) return this.start();
+    this.rest();
+    welcomePopup();
+  }
+};
 function welcomePopup() {
-  if (sessionStorage.getItem('tsr-popup-seen') || ['/checkout', '/order-confirmed', '/cart'].includes(route) || openLayer.current) return;
   const c = (cmsPopup && cmsPopup.content) || {}, code = c.couponCode || 'TSR200';
-  const known = publicCoupons.find(x => x.code === code);
   const el = $('#welcome');
   el.innerHTML = `<button class="icon-btn" data-close aria-label="Close">${icon.close}</button><div class="welcome-image"><img src="/welcome-vertical.webp" alt="" width="1200" height="1600"/></div><div class="welcome-copy">${logo()}<div data-welcome-step><p class="kicker">${c.kicker || 'A Welcome Gift'}</p><h2>${c.title || 'Welcome to The Sixth Ritu'}</h2><p>${c.subtitle || 'Join our world of Indian luxury fragrance and receive a welcome gift.'}</p>
     <form data-welcome>${formField('Your name', 'popup-name', { required: true, autocomplete: 'given-name' })}${formField('Mobile number', 'popup-mobile', { required: true, type: 'tel', inputmode: 'numeric', pattern: '[0-9]{10}', maxlength: 10, autocomplete: 'tel-national' })}${formField('Date of birth', 'popup-dob', { type: 'date', autocomplete: 'bday' })}<label class="consent"><input type="checkbox" name="popup-consent" required/><span>I agree to receive communications from The Sixth Ritu</span></label><button class="btn">Reveal My Gift</button></form></div></div>`;
-  el.dataset.code = code; el.dataset.offer = c.discount || (known && known.description) || '';
+  el.dataset.code = code; el.dataset.offer = c.discount || '';
   openLayer('welcome');
 }
 FIELD_HELP['popup-name'] = 'Enter your name.'; FIELD_HELP['popup-mobile'] = 'Enter a 10-digit mobile number.'; FIELD_HELP['popup-consent'] = '';
 function revealGift(form) {
   if (!validForm(form)) return;
   const v = k => form.elements[k].value.trim(), box = $('#welcome');
-  sessionStorage.setItem('tsr-popup-seen', '1'); ga4GenerateLead('welcome_popup');
-  fetch(TSR_API + '/public/leads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: v('popup-name'), phone: v('popup-mobile'), dob: v('popup-dob'), source: 'popup', consent: true }) }).catch(() => {});
-  $('[data-welcome-step]', box).innerHTML = `<p class="kicker">Your Welcome Gift</p><h2 class="gift-code">${esc(box.dataset.code)}</h2><p>${esc(box.dataset.offer)}</p><button class="btn" data-gift-apply>Apply and Start Shopping</button>`;
+  ga4GenerateLead('welcome_popup');
+  fetch(TSR_API + '/public/leads', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: v('popup-name'), phone: v('popup-mobile'), dob: v('popup-dob'), source: 'popup', consent: true }) }).then(r => r.ok && welcomeGift.rest(true)).catch(() => {});
+  $('[data-welcome-step]', box).innerHTML = `<p class="kicker">Your Welcome Gift</p><h2 class="gift-code">${esc(box.dataset.code)}</h2><p>${esc(box.dataset.offer || publicCoupons.find(x => x.code === box.dataset.code)?.description || '')}</p><button class="btn" data-gift-apply>Apply and Start Shopping</button>`;
   $('[data-gift-apply]', box).focus();
 }
 
@@ -883,4 +900,6 @@ sync().then(() => {
   if (route === '/shop' || route === '/collection') ga4ViewItemList(route === '/shop' ? 'Shop' : 'Collection', products);
   if (route === '/checkout' && cart.length) ga4BeginCheckout();
 });
-playIntro().then(() => setTimeout(welcomePopup, 1200));
+try { sessionStorage.setItem('tsr-loader', '1'); } catch {} // a visit that began on another page never gets the intro
+Promise.resolve(window.tsrIntro).then(() => welcomeGift.start());
+addEventListener('pageshow', e => { if (e.persisted && openLayer.current?.id === 'welcome') closeLayer(); });

@@ -1,7 +1,7 @@
 // Switches the shop to the approved prices.
 //   node server/db/release/activate.mjs            shows what would change
 //   node server/db/release/activate.mjs --confirm  makes the change
-// The page text and structured data in dist/ (1,499) must be deployed with the new figure at the same time.
+// Every page, the feed and the structured data read these values from the database, so nothing else has to change.
 import fs from 'node:fs';
 import '../../load-env.js';
 import db from '../index.js';

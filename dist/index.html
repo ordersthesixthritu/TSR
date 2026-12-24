@@ -25,9 +25,39 @@
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
     <noscript><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" /></noscript>
     <link rel="preload" as="fetch" href="/api/public/store" crossorigin />
-    <link rel="stylesheet" href="/ritu.css?v=55" />
+    <link rel="stylesheet" href="/ritu.css?v=56" />
   </head>
   <body data-route="/">
+    <script>
+      /* Intro: first visit of a session only. It leaves when the line has reached its end and the page is ready. */
+      (function (d) {
+        try {
+          if (sessionStorage.getItem('tsr-loader')) return;
+          sessionStorage.setItem('tsr-loader', '1');
+          if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        } catch (e) { return; }
+        var el = d.createElement('div'), left;
+        el.className = 'intro'; el.setAttribute('aria-hidden', 'true');
+        el.innerHTML = '<img src="/logo.webp" srcset="/media/logo-433.webp 433w, /logo.webp 866w" sizes="260px" alt="" width="866" height="272"/><i></i><span>The Season of Luxury</span>';
+        d.body.prepend(el);
+        window.tsrIntro = new Promise(function (done) {
+          var logo = el.firstChild, line = el.children[1];
+          function go() { el.classList.add('go'); }
+          function leave() {
+            if (left) return;
+            left = true; go(); line.style.animation = 'none'; el.classList.add('leave');
+            setTimeout(function () { el.remove(); done(); }, 550);
+          }
+          logo.onload = logo.onerror = go; if (logo.complete) go();
+          setTimeout(go, 700); /* a slow logo does not hold the line back */
+          line.addEventListener('animationend', function () {
+            var end = Date.now();
+            (function ready() { d.querySelector('#app[data-ready]') || Date.now() - end > 1500 ? setTimeout(leave, 100) : setTimeout(ready, 50); })();
+          });
+          setTimeout(leave, 5000); /* never stay longer, whatever happens */
+        });
+      })(document);
+    </script>
     <a class="skip-link" href="#main">Skip to content</a>
     <div id="app"><picture><source media="(max-width: 480px) and (max-aspect-ratio: 5/8)" srcset="/media/hero-phone-816.webp 816w, /media/hero-phone-1088.webp 1088w, /media/hero-phone-1246.webp 1246w" sizes="min(63vh, 131vw)"/><img class="v3-hero-poster" src="/hero-roses.webp" srcset="/hero-roses-mobile.webp 768w, /hero-roses.webp 1717w" sizes="100vw" alt="The Sixth Ritu — luxury Indian perfume house, six Extrait de Parfum fragrances" width="1717" height="916" fetchpriority="high" style="width:100%;height:auto;display:block"/></picture><h1>The Sixth Ritu — Luxury Indian Perfume House</h1>
     <p>India knows six seasons. We imagined one more — a season experienced through scent. Discover six signature Extrait de Parfum fragrances, handcrafted in India.</p>
@@ -108,8 +138,8 @@
       </nav>
       <p>Inclusive of all applicable taxes. Free shipping across India.</p>
     </footer></div>
-    <script src="/content.js?v=55" defer></script>
-    <script src="/seo.js?v=55" defer></script>
-    <script src="/app.js?v=55" defer></script>
+    <script src="/content.js?v=56" defer></script>
+    <script src="/seo.js?v=56" defer></script>
+    <script src="/app.js?v=56" defer></script>
   </body>
 </html>
