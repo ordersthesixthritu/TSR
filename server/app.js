@@ -8,6 +8,7 @@ import paymentRoutes from './routes/payments.js';
 import adminRoutes from './routes/admin.js';
 import publicRoutes from './routes/public.js';
 import instagramRoutes from './routes/instagram.js';
+import pages from './routes/pages.js';
 import { processEmailQueue } from './services/notifications.js';
 
 const app = express();
@@ -29,6 +30,9 @@ export async function ensureInit() {
   }
   return _initPromise;
 }
+
+app.disable('x-powered-by');
+app.use(pages(ensureInit));
 
 app.use(async (_req, _res, next) => {
   try {
@@ -61,6 +65,7 @@ const orderLimiter = rateLimit({ windowMs: 60_000, max: 10, message: { error: 'T
 
 app.use('/api/', apiLimiter);
 app.use('/api/admin/login', loginLimiter);
+app.use('/api/admin/me/password', rateLimit({ windowMs: 15 * 60_000, max: 10, message: { error: 'Too many attempts. Please try again in 15 minutes.' } }));
 app.use('/api/payments/create-order', orderLimiter);
 app.use('/api/public/coupons/validate', couponLimiter);
 app.post(['/api/public/newsletter', '/api/public/contact', '/api/public/reviews', '/api/public/leads'], formLimiter);
@@ -89,6 +94,7 @@ app.get('/api/cron/process-emails', async (req, res) => {
 
 app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((err, _req, res, _next) => {
+  if (err instanceof URIError) return res.status(404).type('text').send('Not found');
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid request' });
   if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'That image is too large (4 MB maximum).' });
   console.error('request error:', err.message);

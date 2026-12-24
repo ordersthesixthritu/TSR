@@ -7,6 +7,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { productPage, sitemap } from '../server/lib/product-page.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(here, '..', 'dist');
@@ -33,6 +34,10 @@ http.createServer((req, res) => {
   if (url.pathname.startsWith('/api/')) return api(url, res);
   const redirects = { '/build-your-set': '/shop', '/refund': '/returns' };
   if (redirects[url.pathname]) { res.writeHead(307, { Location: redirects[url.pathname] }); return res.end(); }
+  const catalogue = fx.products.map(x => ({ in_stock: 1, ...x, gallery: x.gallery || [x.image], price: live ? 149900 : 119900 }));
+  const product = /^\/product\/([^/]+)\/?$/.exec(url.pathname);
+  if (product) { const { status, html } = productPage(product[1], catalogue); res.writeHead(status, { 'Content-Type': types['.html'], 'Cache-Control': 'no-store' }); return res.end(html); }
+  if (url.pathname === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': types['.xml'] }); return res.end(sitemap(catalogue)); }
   const file = path.normalize(path.join(root, decodeURIComponent(url.pathname)));
   if (!file.startsWith(root)) { res.writeHead(403); return res.end(); }
   const hit = [file, path.join(file, 'index.html')].find(f => fs.existsSync(f) && fs.statSync(f).isFile()) || path.join(root, '404.html');

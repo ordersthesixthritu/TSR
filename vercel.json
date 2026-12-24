@@ -15,7 +15,8 @@
   "rewrites": [
     { "source": "/google-merchant-feed.tsv", "destination": "/api" },
     { "source": "/api/:path*", "destination": "/api" },
-    { "source": "/product/:slug", "destination": "/product-view" }
+    { "source": "/product/:slug", "destination": "/api" },
+    { "source": "/sitemap.xml", "destination": "/api" }
   ],
   "headers": [
     {

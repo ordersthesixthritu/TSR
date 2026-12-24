@@ -103,6 +103,18 @@ router.get('/me', authenticate, (req, res) => {
   res.json(req.admin);
 });
 
+// Staff change their own password here, and only by giving the current one. Nothing else in the code changes a password.
+router.put('/me/password', authenticate, route('Could not change the password', async (req, res) => {
+  const { current, next } = req.body || {};
+  if (typeof current !== 'string' || typeof next !== 'string') throw new BadInput('Enter your current password and a new one.');
+  if (next.length < 10 || Buffer.byteLength(next) > 72) throw new BadInput('The new password must have 10 to 72 characters.');
+  const row = await db.prepare('SELECT password_hash FROM admins WHERE id = ?').get(req.admin.id);
+  if (!verifyPassword(current, row.password_hash)) throw new BadInput('Your current password is not correct.');
+  if (current === next) throw new BadInput('The new password is the same as the current one.');
+  await db.prepare('UPDATE admins SET password_hash = ? WHERE id = ?').run(hashPassword(next), req.admin.id);
+  res.json({ ok: true });
+}));
+
 router.get('/dashboard', authenticate, route('Could not fetch dashboard', async (_req, res) => {
   const [counts, recent] = await Promise.all([
     db.prepare(`SELECT
@@ -143,6 +155,21 @@ router.post('/products', editors, route('Could not create product', async (req, 
   await checkCategory(values);
   values.image = JSON.parse(values.gallery)[0];
   res.status(201).json(await insert('products', values));
+}));
+
+// Several prices at once: all of them change or none do. `from` is the price the person saw, so a stale screen cannot overwrite a newer price.
+router.put('/products/prices', editors, route('Could not change prices', async (req, res) => {
+  const list = req.body?.changes;
+  if (!Array.isArray(list) || !list.length || list.length > 200) throw new BadInput('Choose at least one new price.');
+  const ids = list.map(c => whole('Product', 1, 1e9)(c?.id)), from = list.map(c => whole('Current price', 0, 1e9)(c.from)), to = list.map(c => money('Price', 100)(c.to));
+  if (new Set(ids).size !== ids.length) throw new BadInput('A product is listed twice.');
+  const done = await db.prepare(
+    `WITH v AS (SELECT * FROM unnest(?::int[], ?::int[], ?::int[]) AS t(id, was, now)),
+          same AS (SELECT COUNT(*) AS n FROM (SELECT p.id FROM products p JOIN v ON v.id = p.id AND v.was = p.price FOR UPDATE OF p) locked)
+     UPDATE products p SET price = v.now, updated_at = NOW() FROM v, same WHERE p.id = v.id AND same.n = ? RETURNING p.id`
+  ).all(ids, from, to, ids.length);
+  if (done.length !== ids.length) return res.status(409).json({ error: 'A price was changed somewhere else meanwhile. Nothing was saved. Close this window and try again.' });
+  res.json({ ok: true, changed: done.length });
 }));
 
 router.put('/products/:id', editors, route('Could not update product', async (req, res) => {
@@ -241,6 +268,7 @@ router.get('/orders/:id/invoice', authenticate, route('Could not fetch invoice',
 
 router.put('/orders/:id/status', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
+    if (!await byId('orders', req.params.id)) return missing(res);
     const { status } = req.body;
     const valid = ['pending', 'confirmed', 'paid', 'shipped', 'delivered', 'cancelled', 'refunded'];
     if (!valid.includes(status)) return res.status(400).json({ error: 'Invalid status' });
@@ -269,6 +297,7 @@ router.put('/orders/:id/status', authenticate, requireRole('super_admin', 'admin
 
 router.put('/orders/:id/payment-status', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
+    if (!await byId('orders', req.params.id)) return missing(res);
     const { payment_status } = req.body;
     const valid = ['unpaid', 'pending', 'paid', 'failed', 'partially_refunded', 'refunded'];
     if (!valid.includes(payment_status)) return res.status(400).json({ error: 'Invalid payment status' });
@@ -282,6 +311,7 @@ router.put('/orders/:id/payment-status', authenticate, requireRole('super_admin'
 
 router.put('/orders/:id/tracking', authenticate, requireRole('super_admin', 'admin'), async (req, res) => {
   try {
+    if (!await byId('orders', req.params.id)) return missing(res);
     const { tracking_number, courier } = req.body;
     if (!tracking_number) return res.status(400).json({ error: 'Tracking number required' });
 

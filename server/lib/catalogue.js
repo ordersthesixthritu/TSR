@@ -40,3 +40,9 @@ export async function orderItems(order) {
       price: Number.isInteger(i.price) ? i.price : matches ? p?.price || 0 : Math.round(order.subtotal / (count || 1)) };
   });
 }
+
+// Everything customers can see, in shop order.
+export const activeProducts = async () => (await db.prepare(
+  `SELECT p.slug, p.name, p.subtitle, p.character, p.notes, p.description, p.price, p.image, p.gallery, p.in_stock, p.mood, p.gender, p.category_id, c.slug AS category_slug, c.name AS category_name
+   FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.active = 1 ORDER BY p.sort_order, p.id`
+).all()).map(p => ({ ...p, gallery: list(p.gallery) }));

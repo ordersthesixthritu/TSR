@@ -24,7 +24,7 @@ fs.writeFileSync(file('dist/app.js'), next);
 
 const pages = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? pages(path.join(d, e.name)) : e.name.endsWith('.html') ? [path.join(d, e.name)] : []);
 const ref = /(\/(?:app|content|seo)\.js|\/ritu\.css)\?v=(\d+)/g;
-const all = pages(file('dist')).map(f => [f, fs.readFileSync(f, 'utf8')]).filter(([, t]) => t.search(ref) >= 0);
+const all = [...pages(file('dist')), ...pages(file('server/pages'))].map(f => [f, fs.readFileSync(f, 'utf8')]).filter(([, t]) => t.search(ref) >= 0);
 const version = Math.max(...all.flatMap(([, t]) => [...t.matchAll(ref)].map(m => +m[2]))) + 1;
 all.forEach(([f, t]) => fs.writeFileSync(f, t.replace(ref, `$1?v=${version}`)));
 console.log(`Pricing engine copied; ${all.length} pages now use version ${version}`);

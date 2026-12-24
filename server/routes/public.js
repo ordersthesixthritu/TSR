@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import db from '../db/index.js';
-import { activeOffers, usableCoupon, list } from '../lib/catalogue.js';
+import { activeOffers, usableCoupon, list, activeProducts } from '../lib/catalogue.js';
 
 const router = Router();
 
@@ -77,10 +77,7 @@ router.post('/leads', form(async b => {
 }));
 
 /* ---- Catalogue ---- */
-const catalogue = async () => (await db.prepare(
-  `SELECT p.slug, p.name, p.subtitle, p.character, p.notes, p.description, p.price, p.image, p.gallery, p.in_stock, p.mood, p.gender, p.category_id, c.slug AS category_slug, c.name AS category_name
-   FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.active = 1 ORDER BY p.sort_order, p.id`
-).all()).map(p => ({ ...p, gallery: list(p.gallery) }));
+const catalogue = activeProducts;
 
 router.get('/products', async (_req, res) => {
   try {

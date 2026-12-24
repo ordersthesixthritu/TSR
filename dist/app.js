@@ -68,9 +68,12 @@ function persist() {
   localStorage.setItem('tsr-coupon', coupon);
 }
 const cartCount = () => cart.reduce((n, i) => n + i.qty, 0);
-const uniformPrice = () => {
-  const prices = new Set(products.map(p => p.paise));
-  return pricingState === 'ready' && prices.size === 1 ? products[0].paise / 100 : 0;
+// How page descriptions mention price: "₹1,499 each", or "from ₹999" when prices differ. Empty until prices have loaded.
+const priceNote = () => {
+  const prices = products.map(p => p.paise).filter(Boolean);
+  if (pricingState !== 'ready' || !prices.length) return '';
+  const low = Math.min(...prices);
+  return Math.max(...prices) === low ? rupees(low) + ' each' : 'from ' + rupees(low);
 };
 
 /* ---------- Pricing: one calculation for bag, milestones, banner, checkout and payment ---------- */

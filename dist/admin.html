@@ -85,6 +85,7 @@ button,select,input,textarea{font:inherit}
 .count:not(:empty){float:right;background:var(--gold);color:#fff;border-radius:10px;padding:0 7px;font-size:11px;line-height:18px}
 .stat{text-align:left;color:inherit}.stat .label,.stat .value{display:block}
 .table-wrap{overflow-x:auto;margin-bottom:24px}
+a.btn{display:inline-block;text-decoration:none}
 .muted,td small,.form-group small{color:var(--muted)}.note{font-size:13px;margin-bottom:16px;max-width:760px}
 .form-group small{display:block;margin-top:4px;font-size:12px}
 .err-text{color:var(--red);font-size:13px;min-height:18px}
@@ -107,6 +108,34 @@ button,select,input,textarea{font:inherit}
 .pager{display:flex;justify-content:center;align-items:center;gap:16px;font-size:13px}
 @media(max-width:768px){.shell{display:block}.nav-group{display:none}.stats{gap:10px}.stat{padding:14px}.form-row,.search-bar{min-width:0}.sidebar .logout{margin:0;border:0;padding:0}.main{padding:16px}.order-detail .row{gap:10px}.order-detail .row .lbl{width:96px}input,select,textarea{font-size:16px!important}}
 @media(max-width:520px){.fields .half{grid-column:1/-1}}
+/* Windows are real dialogs: focus stays inside and Escape closes them. */
+dialog.modal-overlay{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;display:none}dialog.modal-overlay[open]{display:flex}dialog.modal-overlay::backdrop{background:none}
+.modal{max-height:90dvh}.modal h3{font-size:18px}.modal .modal-actions{position:sticky;bottom:-24px;margin:16px -24px -24px;padding:14px 24px;background:var(--card);border-top:1px solid var(--border)}
+.modal.small{max-width:440px}.modal.small p+p{margin-top:8px}.modal.small p{font-size:14px;line-height:1.5}
+.menu-btn{display:none}
+.sidebar a{border-left:3px solid transparent}.sidebar a.active{border-left-color:var(--gold)}
+.table-wrap{border:1px solid var(--border);border-radius:var(--radius);background:var(--card)}.table-wrap table{border:0}tbody tr:hover{background:#fcfaf6}.item-table tr:hover{background:none}
+td{vertical-align:middle}.btn{transition:background .15s,border-color .15s}.btn-outline:hover{border-color:var(--gold);background:#fcfaf6}
+.btn-danger{background:transparent;border:1px solid #e3b7b1;color:var(--red)}.btn-danger:hover,.modal .btn-danger{background:var(--red);border-color:var(--red);color:#fff}
+.toast.bad{background:var(--red)}
+.now{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 24px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:18px 20px;margin-bottom:24px}.now dt{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:4px}.now dd{font-size:14px;line-height:1.5}
+.info{background:#f8f4ec;border-left:3px solid var(--gold);padding:10px 14px;font-size:13px;line-height:1.55;border-radius:0 var(--radius) var(--radius) 0}.info ul{padding-left:16px}.info .warn{color:#8a4b00;font-weight:600}
+.prices{display:grid;gap:8px;margin:14px 0}.prices label{display:grid;grid-template-columns:1fr auto 120px;gap:12px;align-items:center;font-size:14px}.prices input,.set-all input{padding:8px 10px;border:1px solid var(--border);border-radius:var(--radius);width:100%}.set-all{display:flex;gap:8px;align-items:end}.set-all label{flex:1;font-size:12px;color:var(--muted);display:grid;gap:4px}
+@media(max-width:768px){
+.menu-btn{display:block;margin-left:auto;background:none;border:1px solid rgba(255,255,255,.3);color:#fff;border-radius:var(--radius);padding:8px 14px;font-size:14px}
+.sidebar{position:sticky;top:0;z-index:50;padding:10px 16px;align-items:center;max-height:100dvh}.sidebar h1{width:auto;margin:0;padding:0}
+.sidebar a,.sidebar .nav-group,.sidebar .logout{display:none}.sidebar.open a,.sidebar.open .logout{display:block;width:100%}.sidebar.open a{padding:12px 4px;font-size:16px}.sidebar.open .nav-group{display:block;width:100%;padding:12px 4px 2px}
+.topbar{flex-direction:row;align-items:center}
+/* On a phone each row becomes a card, with the column name beside its value. */
+.table-wrap{border:0;background:none;overflow:visible}.table-wrap table,.table-wrap tbody,.table-wrap tr,.table-wrap td{display:block}.table-wrap table{background:none;overflow:visible}.table-wrap thead{display:none}
+.table-wrap tr{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:12px}
+.table-wrap td{display:grid;grid-template-columns:108px minmax(0,1fr);gap:12px;padding:5px 0;border:0;font-size:14px;max-width:none;min-width:0}.table-wrap td::before{content:attr(data-label);color:var(--muted);font-size:12px;padding-top:2px}.table-wrap td>div{min-width:0;overflow-wrap:anywhere}
+.table-wrap td.bare{display:block}.table-wrap td.bare::before{content:none}
+.table-wrap td.actions{border-top:1px solid var(--border);margin-top:8px;padding-top:12px}.table-wrap td.actions>div{display:flex;flex-wrap:wrap;gap:8px}.actions>div>*+*{margin:0!important}.table-wrap .actions .btn,.table-wrap .actions select{padding:9px 14px;font-size:14px}
+.modal{width:100%;max-width:none;max-height:100dvh;height:100%;border-radius:0}.modal.small{height:auto;width:92%;border-radius:8px}
+.toast{left:16px;right:16px;bottom:16px}
+}
+.actions>div>*+*{margin-left:6px}
 </style>
 </head>
 <body>
@@ -114,7 +143,7 @@ button,select,input,textarea{font:inherit}
 <script>
 const API='/api';
 let token=localStorage.getItem('tsr-admin-token')||'';
-let currentPage='dashboard';
+let currentPage='';
 let orderFilter='all';
 
 const $=(sel,ctx=document)=>ctx.querySelector(sel);
@@ -148,11 +177,24 @@ function saveCSV(rows,name){
   const cell=v=>'"'+String(v??'').replace(/^[=+\-@\t]/,"'$&").replace(/"/g,'""')+'"';
   saveFile(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'}),name);
 }
-function toast(msg){$$('.toast').forEach(t=>t.remove());const el=document.createElement('div');el.className='toast';el.setAttribute('role','status');el.textContent=msg;document.body.append(el);setTimeout(()=>el.remove(),4500)}
+function toast(msg,bad){$$('.toast').forEach(t=>t.remove());const el=document.createElement('div');el.className='toast'+(bad?' bad':'');el.setAttribute('role','status');el.textContent=msg;document.body.append(el);setTimeout(()=>el.remove(),4500)}
 // Runs an action from a button: no double clicks, and the outcome is always shown.
 async function act(btn,fn,done){
   if(btn.disabled)return;btn.disabled=true;
-  try{const r=await fn();if(done)toast(done);return r===undefined?true:r}catch(e){toast(e.message);return false}finally{btn.disabled=false}
+  try{const r=await fn();if(done)toast(done);return r===undefined?true:r}catch(e){toast(e.message,true);return false}finally{btn.disabled=false}
+}
+// Opens a window. onClose decides what Escape or Cancel does.
+function openDialog(html,onClose){
+  const d=document.createElement('dialog');d.className='modal-overlay';d.innerHTML=html;document.body.append(d);
+  d.addEventListener('cancel',e=>{if(e.target!==d)return;e.preventDefault();(onClose||(()=>d.remove()))()});d.showModal();return d;
+}
+// A yes/no question in the panel's own style. lines may be one text or several.
+function ask(title,lines,yes='Yes, continue',danger=false){
+  return new Promise(done=>{
+    const end=v=>{d.remove();done(v)};
+    const d=openDialog(`<div class="modal small" role="alertdialog" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${[].concat(lines).filter(Boolean).map(l=>`<p>${esc(l)}</p>`).join('')}<div class="modal-actions"><button class="btn btn-outline" data-no>Cancel</button><button class="btn ${danger?'btn-danger':'btn-primary'}" data-ok>${esc(yes)}</button></div></div>`,()=>end(false));
+    $('[data-no]',d).onclick=()=>end(false);$('[data-ok]',d).onclick=()=>end(true);$('[data-no]',d).focus();
+  });
 }
 function signOut(){token='';localStorage.removeItem('tsr-admin-token');$$('.modal-overlay').forEach(m=>m.remove());render()}
 
@@ -169,30 +211,44 @@ function render(){
     };
     return;
   }
-  root.innerHTML=`<div class="shell"><nav class="sidebar" aria-label="Admin"><h1>THE SIXTH RITU</h1>${Object.entries(PAGES).map(([k,[label,,group]])=>`${group?`<p class="nav-group">${group}</p>`:''}<a href="#${k}" data-page="${k}">${label}<span class="count" data-count="${k}"></span></a>`).join('')}<div class="logout"><a href="#" id="logout-btn">Sign Out</a></div></nav><main class="main" id="page-content"></main></div>`;
+  root.innerHTML=`<div class="shell"><nav class="sidebar" aria-label="Admin"><h1>THE SIXTH RITU</h1><button class="menu-btn" aria-expanded="false">Menu</button>${Object.entries(PAGES).map(([k,[label,,group]])=>`${group?`<p class="nav-group">${group}</p>`:''}<a href="#${k}" data-page="${k}">${label}<span class="count" data-count="${k}"></span></a>`).join('')}<div class="logout"><a href="#" id="logout-btn">Sign Out</a></div></nav><main class="main" id="page-content"></main></div>`;
   $$('[data-page]').forEach(a=>{a.onclick=e=>{e.preventDefault();go(a.dataset.page)}});
+  $('.menu-btn').onclick=()=>menu(!$('.sidebar').classList.contains('open'));
   $('#logout-btn').onclick=e=>{e.preventDefault();signOut()};
-  go(currentPage);
+  go(pageInAddress());
 }
+const menu=open=>{$('.sidebar').classList.toggle('open',open);const b=$('.menu-btn');b.setAttribute('aria-expanded',open);b.textContent=open?'Close':'Menu'};
+// The address keeps the current page, so refresh and the Back button work.
+const pageInAddress=()=>PAGES[location.hash.slice(1)]?location.hash.slice(1):'dashboard';
+addEventListener('popstate',()=>{if(token&&pageInAddress()!==currentPage)go(pageInAddress())});
 async function go(page){
-  currentPage=page;
+  const moved=page!==currentPage;currentPage=page;
+  if(pageInAddress()!==page)history.pushState(null,'','#'+page);
+  if(!$('.sidebar'))return;menu(false);if(moved)scrollTo(0,0);
   $$('[data-page]').forEach(a=>{const on=a.dataset.page===page;a.classList.toggle('active',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
   const el=document.createElement('div');el.innerHTML='<p class="muted">Loading...</p>';
   const host=$('#page-content');if(!host)return;host.replaceChildren(el);
-  try{await PAGES[page][1](el)}catch(e){el.innerHTML=`<p class="err-text">${esc(e.message)}</p>`}
+  try{await PAGES[page][1](el);dress(el)}catch(e){el.innerHTML=`<p class="err-text">${esc(e.message)}</p><button class="btn btn-outline" data-again>Try again</button>`;$('[data-again]',el).onclick=()=>go(page)}
 }
+// Names each cell for the phone layout, and connects the search box of a list.
+function dress(el){
+  $$('.table-wrap table',el).forEach(t=>{const heads=$$('th',t).map(h=>h.textContent);$$('tbody tr',t).forEach(r=>[...r.cells].forEach((c,i)=>{if(c.dataset.label!==undefined)return;c.dataset.label=heads[i]||'';if(!heads[i])c.classList.add('bare');const box=document.createElement('div');box.append(...c.childNodes);c.append(box)}))});
+  const find=$('[data-find]',el);
+  if(find)find.oninput=()=>{const q=find.value.trim().toLowerCase();let n=0;$$('tbody tr',el).forEach(r=>{const hit=r.textContent.toLowerCase().includes(q);r.hidden=!hit;n+=hit});$('[data-none]',el).hidden=n>0};
+}
+const finder=(rows,what)=>rows.length>4?`<div class="search-bar"><input data-find type="search" placeholder="Search ${what}" aria-label="Search ${what}"/></div><p class="empty" data-none hidden>Nothing matches your search.</p>`:'';
 const topbar=(title,buttons='')=>`<div class="topbar"><h2>${esc(title)}</h2><div class="topbar-actions">${buttons}</div></div>`;
 const table=(heads,rows,empty)=>rows.length?`<div class="table-wrap"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:`<p class="empty">${empty}</p>`;
 const setCount=(page,n)=>{const el=$(`[data-count="${page}"]`);if(el)el.textContent=n||''};
 // Binds every [data-NAME] button in a list to its record.
 const onRow=(el,name,rows,fn)=>$$(`[data-${name}]`,el).forEach(b=>{b.onclick=()=>fn(rows.find(r=>r.id==b.getAttribute('data-'+name)),b)});
-const removeRecord=(path,what,page)=>async(row,btn)=>{if(confirm(`Delete ${what(row)}? This cannot be undone.`)&&await act(btn,()=>api(`${path}/${row.id}`,'DELETE'),'Deleted'))go(page)};
+const removeRecord=(path,what,page)=>async(row,btn)=>{if(await ask(`Delete ${what(row)}?`,'This cannot be undone.','Delete',true)&&await act(btn,()=>api(`${path}/${row.id}`,'DELETE'),'Deleted'))go(page)};
 
 /* ---------- One form for every record ---------- */
 // field: { k, label, type, hint, half, options, show(values) }
 function formModal(title,fields,values,onSave){
-  const overlay=document.createElement('div');overlay.className='modal-overlay';
   const input=f=>{
+    if(f.type==='info')return'<div class="info" data-info></div>';
     const v=values[f.k],id='f-'+f.k,common=`id="${id}" name="${f.k}"`;
     if(f.type==='area')return`<textarea ${common} rows="4">${esc(v)}</textarea>`;
     if(f.type==='select')return`<select ${common}>${f.options.map(([o,l])=>`<option value="${esc(o)}"${String(o)===String(v??'')?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
@@ -203,11 +259,10 @@ function formModal(title,fields,values,onSave){
     if(f.type==='date')return`<input ${common} type="datetime-local" value="${localDT(v)}"/>`;
     return`<input ${common} type="text" value="${esc(v)}"${f.locked?' disabled':''}/>`;
   };
-  overlay.innerHTML=`<form class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}" novalidate><h3>${esc(title)}</h3><div class="fields">${fields.map(f=>`<div class="form-group${f.half?' half':''}" data-field="${f.k}"><label for="f-${f.k}">${esc(f.label)}</label>${input(f)}${f.hint?`<small>${esc(f.hint)}</small>`:''}</div>`).join('')}</div><p class="err-text" role="alert"></p><div class="modal-actions"><button type="button" class="btn btn-outline" data-cancel>Cancel</button><button class="btn btn-primary">Save</button></div></form>`;
-  document.body.append(overlay);
+  const overlay=openDialog(`<form class="modal" aria-label="${esc(title)}" novalidate><h3>${esc(title)}</h3><div class="fields">${fields.map(f=>`<div class="form-group${f.half?' half':''}" data-field="${f.k}">${f.label?`<label for="f-${f.k}">${esc(f.label)}${f.req?' *':''}</label>`:''}${input(f)}${f.hint?`<small>${esc(f.hint)}</small>`:''}</div>`).join('')}</div><p class="err-text" role="alert"></p><div class="modal-actions"><button type="button" class="btn btn-outline" data-cancel>Cancel</button><button class="btn btn-primary">Save</button></div></form>`,()=>leave());
   const form=$('form',overlay),error=$('.err-text',form),imgField=fields.find(f=>f.type==='images');
   let shots=imgField?[...(values[imgField.k]||[])]:[];
-  const collect=()=>Object.fromEntries(fields.filter(f=>!f.locked).map(f=>{
+  const collect=()=>Object.fromEntries(fields.filter(f=>!f.locked&&f.type!=='info').map(f=>{
     if(f.type==='images')return[f.k,shots];
     if(f.type==='products')return[f.k,$$(`input[name="${f.k}"]:checked`,form).map(c=>c.value)];
     const v=form.elements[f.k].value.trim();
@@ -217,12 +272,11 @@ function formModal(title,fields,values,onSave){
     if(f.type==='select'&&f.options.every(([o])=>typeof o==='number'))return[f.k,Number(v)];
     return[f.k,v];
   }));
-  const reveal=()=>{const now=collect();fields.forEach(f=>{if(f.show)$(`[data-field="${f.k}"]`,form).hidden=!f.show(now)})};
-  const close=()=>{overlay.remove();removeEventListener('keydown',onKey)};
-  const onKey=e=>{if(e.key==='Escape')close()};
-  addEventListener('keydown',onKey);
-  form.addEventListener('change',reveal);reveal();
-  $('[data-cancel]',form).onclick=close;
+  const reveal=()=>{const now=collect();fields.forEach(f=>{const box=$(`[data-field="${f.k}"]`,form);if(f.show)box.hidden=!f.show(now);if(f.type==='info'){const html=f.text(now);box.hidden=!html;$('[data-info]',box).innerHTML=html}})};
+  const close=()=>overlay.remove(),start=JSON.stringify(collect());
+  const leave=async()=>{if(JSON.stringify(collect())===start||await ask('Leave without saving?','What you changed in this window will be lost.','Leave',true))close()};
+  form.addEventListener('input',reveal);form.addEventListener('change',reveal);reveal();
+  $('[data-cancel]',form).onclick=leave;
   if(imgField){
     const paint=()=>{
       const box=$('[data-images]',form);
@@ -239,7 +293,7 @@ function formModal(title,fields,values,onSave){
   }
   form.onsubmit=async e=>{
     e.preventDefault();error.textContent='';const btn=$('.modal-actions .btn-primary',form);btn.disabled=true;
-    try{const r=await onSave(collect());close();toast(r&&r.note||'Saved');go(currentPage)}catch(x){error.textContent=x.message;btn.disabled=false}
+    try{const r=await onSave(collect());close();toast(r&&r.note||'Saved');go(currentPage)}catch(x){error.textContent=x.message;btn.disabled=false;error.scrollIntoView({block:'center'})}
   };
   $('input:not([disabled]),textarea,select',form)?.focus();
 }
@@ -257,10 +311,11 @@ const productOptions=async()=>(await api('/admin/products')).map(p=>[p.slug,p.na
 
 /* ---------- Dashboard ---------- */
 async function dashboardPage(el){
-  const d=await api('/admin/dashboard');
+  const [d,rows,combos,coupons]=await Promise.all([api('/admin/dashboard'),api('/admin/products'),api('/admin/offers'),api('/admin/coupons')]);
+  const live=combos.filter(o=>stateOf(o,'ends_at')==='Live'),open=coupons.filter(c=>stateOf(c,'expires_at')==='Live');
   setCount('messages',d.new_messages);setCount('reviews',d.reviews_waiting);setCount('settings',d.failed_jobs);
   const cards=[['Orders to ship',d.to_ship,'orders','toship'],['Paid revenue',money(d.revenue),'orders','paid'],['All orders',d.orders,'orders','all'],['Unfinished checkouts',d.pending_orders,'orders','pending'],['New messages',d.new_messages,'messages'],['Reviews to approve',d.reviews_waiting,'reviews'],['Newsletter subscribers',d.subscribers,'subscribers'],['Leads',d.leads,'leads'],['Products on sale',d.products,'products']];
-  el.innerHTML=topbar('Dashboard')+`<div class="stats">${cards.map(([l,v,p,f])=>`<button class="stat" data-to="${p}" data-filter="${f||''}"><span class="label">${l}</span><span class="value">${esc(v)}</span></button>`).join('')}</div><h3 class="sub">Recent orders</h3>`+
+  el.innerHTML=topbar('Dashboard')+`<div class="stats">${cards.map(([l,v,p,f])=>`<button class="stat" data-to="${p}" data-filter="${f||''}"><span class="label">${l}</span><span class="value">${esc(v)}</span></button>`).join('')}</div><h3 class="sub">What customers see now</h3><dl class="now"><div><dt>Prices</dt><dd>${esc(priceRange(rows.filter(p=>p.active)))}</dd></div><div><dt>Combo offers</dt><dd>${live.map(o=>`${esc(shopName(o))}: ${o.pick_count} for ${money(o.combo_price)}`).join('<br>')||'None live'}</dd></div><div><dt>Coupons</dt><dd>${esc(open.filter(c=>c.visibility==='public').map(c=>c.code).join(', ')||'None shown')}${open.some(c=>c.visibility!=='public')?`<br><small class="muted">and ${open.filter(c=>c.visibility!=='public').length} hidden</small>`:''}</dd></div><div><dt>Sold out</dt><dd>${esc(rows.filter(p=>p.active&&!p.in_stock).map(p=>p.name).join(', ')||'Nothing')}</dd></div></dl><h3 class="sub">Recent orders</h3>`+
     table(['Order','Customer','Total','Payment','Status','Date'],d.recent_orders.map(o=>`<tr><td><button class="link" data-order="${o.id}">${esc(o.order_number)}</button></td><td>${esc(o.customer_name)}</td><td>${money(o.total)}</td><td>${payBadge(o.payment_status)}</td><td>${statusBadge(o.status)}</td><td>${fmtDate(o.created_at)}</td></tr>`),'No orders yet.');
   $$('[data-to]',el).forEach(b=>{b.onclick=()=>{if(b.dataset.filter)orderFilter=b.dataset.filter;go(b.dataset.to)}});
   $$('[data-order]',el).forEach(b=>{b.onclick=async()=>{orderFilter='all';await go('orders');viewOrder(b.dataset.order)}});
@@ -276,7 +331,7 @@ async function ordersPage(el){
   const paint=q=>{
     const rows=orders.filter(o=>[o.order_number,o.customer_name,o.customer_email,o.customer_phone].join(' ').toLowerCase().includes(q));
     $('#orders-table',el).innerHTML=table(['Order','Customer','Items','Total','Payment','Status','Date',''],rows.map(o=>`<tr><td><strong>${esc(o.order_number)}</strong></td><td>${esc(o.customer_name)}<br><small>${esc(o.customer_phone)}</small></td><td>${itemsOf(o.items).map(i=>`${esc(i.name||names[i.slug]||i.slug)} &times;${esc(i.qty)}`).join('<br>')}</td><td><strong>${money(o.total)}</strong>${o.discount>0?`<br><small>-${money(o.discount)}</small>`:''}</td><td>${o.payment_method==='cod'?badge('COD','yellow'):badge('Prepaid','blue')} ${payBadge(o.payment_status)}</td><td>${statusBadge(o.status)}</td><td>${fmtDate(o.created_at)}</td><td><button class="btn btn-sm btn-primary" data-view="${o.id}">View</button></td></tr>`),'No orders here.');
-    $$('[data-view]',el).forEach(b=>{b.onclick=()=>viewOrder(b.dataset.view)});
+    dress($('#orders-table',el));$$('[data-view]',el).forEach(b=>{b.onclick=()=>viewOrder(b.dataset.view)});
   };
   paint('');
   $('#order-search',el).oninput=e=>paint(e.target.value.trim().toLowerCase());
@@ -306,26 +361,67 @@ async function viewOrder(id){
   scrollTo(0,0);
   $('[data-back]',host).onclick=()=>go('orders');
   $('[data-pdf]',host)?.addEventListener('click',e=>act(e.target,()=>download(`/admin/orders/${id}/invoice`,`Invoice-${o.order_number}.pdf`)));
-  $('[data-invoice]',host).onclick=async e=>{const action=e.target.dataset.invoice;if(!confirm(`This ${action==='resend'?'emails the invoice':'creates a numbered tax invoice and emails it'} to ${o.customer_email}. Continue?`))return;if(await act(e.target,()=>api(`/admin/orders/${id}/invoice`,'POST',{action}),'Done'))viewOrder(id)};
+  $('[data-invoice]',host).onclick=async e=>{const action=e.target.dataset.invoice;if(!await ask(action==='resend'?'Email the invoice again?':'Create the invoice?',action==='resend'?`It goes to ${o.customer_email}.`:`This uses the next tax invoice number and emails the invoice to ${o.customer_email}.`,action==='resend'?'Send':'Create'))return;if(await act(e.target,()=>api(`/admin/orders/${id}/invoice`,'POST',{action}),'Done'))viewOrder(id)};
   const bodies={status:()=>({status:$('[data-status]',host).value}),'payment-status':()=>({payment_status:$('[data-pay]',host).value}),tracking:()=>({tracking_number:$('[data-track]',host).value.trim(),courier:$('[data-courier]',host).value.trim()})};
-  $$('[data-save]',host).forEach(b=>{b.onclick=async()=>{if(await act(b,()=>api(`/admin/orders/${id}/${b.dataset.save}`,'PUT',bodies[b.dataset.save]()),'Order updated'))viewOrder(id)}});
+  // Changes that affect money records, or send something, are explained first.
+  const warn=(kind,v)=>kind==='status'?{delivered:o.invoice_number?'':'An invoice is created, using the next tax invoice number.',cancelled:'This only marks the order. It does not refund the customer.',refunded:'This only marks the order. Send the refund itself from Razorpay.'}[v.status]:kind==='payment-status'&&v.payment_status!==o.payment_status?(/refunded/.test(v.payment_status)?'This only marks the payment. Send the refund itself from Razorpay.':'Online payments are updated automatically. Change this by hand only if you have checked the payment in Razorpay.'):'';
+  $$('[data-save]',host).forEach(b=>{b.onclick=async()=>{const text=warn(b.dataset.save,bodies[b.dataset.save]());if(text&&!await ask('Update this order?',text,'Update'))return;if(await act(b,()=>api(`/admin/orders/${id}/${b.dataset.save}`,'PUT',bodies[b.dataset.save]()),'Order updated'))viewOrder(id)}});
 }
 
 /* ---------- Products ---------- */
+const priceRange=rows=>{const p=rows.map(r=>r.price);if(!p.length)return'No products shown';const low=Math.min(...p),high=Math.max(...p);return low===high?`${money(low)} each`:`${money(low)} to ${money(high)}`};
+// The same sum the server does: what the dearest allowed set costs when bought singly.
+function comboSaving(o,products){
+  const ok=o.eligible_products||[],prices=products.filter(p=>p.active&&(!ok.length||ok.includes(p.slug))).map(p=>p.price).sort((a,b)=>b-a);
+  if(!o.allow_duplicates&&prices.length<o.pick_count||!prices.length)return null;
+  const best=o.allow_duplicates?prices[0]*o.pick_count:prices.slice(0,o.pick_count).reduce((n,p)=>n+p,0);
+  const least=o.allow_duplicates?prices.at(-1)*o.pick_count:prices.slice(-o.pick_count).reduce((n,p)=>n+p,0);
+  return{full:best,save:best-o.combo_price,least:least-o.combo_price};
+}
+const savingText=(o,products)=>{const s=comboSaving(o,products);if(!s)return'Not enough products';if(s.save<=0)return'No saving at current prices';return s.least===s.save?`Saves ${money(s.save)}`:`Saves ${money(Math.max(0,s.least))} to ${money(s.save)}`};
+const shopName=o=>/^pick any \d+$/i.test(o.title||'')?({2:'Signature Duo',3:'Signature Trio'}[o.pick_count]||o.title):o.title;
+// Several prices in one step, with the effect on combos and coupons shown before saving.
+async function pricesModal(rows){
+  const [combos,coupons]=await Promise.all([api('/admin/offers'),api('/admin/coupons')]);
+  const d=openDialog(`<form class="modal" novalidate><h3>Change prices</h3><div class="set-all"><label>One price for all (₹)<input type="number" min="1" step="0.01" inputmode="decimal" data-all/></label><button type="button" class="btn btn-outline" data-fill>Fill in</button></div><div class="prices">${rows.map(p=>`<label><span>${esc(p.name)}${p.active?'':' <small class="muted">(hidden)</small>'}</span><span class="muted">now ${money(p.price)}</span><input type="number" min="1" step="0.01" inputmode="decimal" data-id="${p.id}" aria-label="New price for ${esc(p.name)} in rupees" value="${p.price/100}"/></label>`).join('')}</div><div class="info" data-effect></div><p class="err-text" role="alert"></p><div class="modal-actions"><button type="button" class="btn btn-outline" data-cancel>Cancel</button><button class="btn btn-primary">Save prices</button></div></form>`,()=>d.remove());
+  const wanted=()=>rows.map(p=>({...p,price:Math.round(Number($(`[data-id="${p.id}"]`,d).value)*100)||0}));
+  const changes=()=>wanted().map((p,i)=>({id:p.id,from:rows[i].price,to:p.price})).filter(c=>c.from!==c.to);
+  const effect=()=>{
+    const next=wanted(),shown=next.filter(p=>p.active),low=Math.min(...shown.map(p=>p.price)),out=[];
+    if(!changes().length)return'<p>Type the new prices. What they change is shown here before you save.</p>';
+    if(next.some(p=>p.price<100))return'<p class="warn">Every product needs a price of at least ₹1.</p>';
+    out.push(`Customers will pay ${esc(priceRange(shown))}.`);
+    combos.forEach(o=>{const st=stateOf(o,'ends_at'),s=comboSaving(o,next);out.push(`${esc(shopName(o))} (${st==='Live'?'live':'not live'}), ${o.pick_count} for ${money(o.combo_price)}: ${s&&s.save>0?esc(savingText(o,next).toLowerCase()):'<span class="warn">no saving, so customers will not get it</span>'}.`)});
+    coupons.filter(c=>stateOf(c,'expires_at')==='Live'&&c.min_cart>0).forEach(c=>{if(c.min_cart>low)out.push(`<span class="warn">Coupon ${esc(c.code)} needs an order of ${money(c.min_cart)}, so one bottle at ${money(low)} will not qualify.</span>`)});
+    return`<ul>${out.map(x=>`<li>${x}</li>`).join('')}</ul><p>The shop, bag, checkout and Google feed follow at once; page descriptions for search within about five minutes.</p>`;
+  };
+  const paint=()=>{$('[data-effect]',d).innerHTML=effect()};
+  d.addEventListener('input',paint);paint();
+  $('[data-cancel]',d).onclick=()=>d.remove();
+  $('[data-fill]',d).onclick=()=>{const v=$('[data-all]',d).value;if(Number(v)>0){$$('[data-id]',d).forEach(i=>{i.value=v});paint()}};
+  $('form',d).onsubmit=async e=>{
+    e.preventDefault();const list=changes(),err=$('.err-text',d),btn=$('.modal-actions .btn-primary',d);err.textContent='';
+    if(!list.length){err.textContent='No price was changed.';return}
+    if(!await ask(`Change ${list.length} ${list.length===1?'price':'prices'} now?`,[`Customers will pay ${priceRange(wanted().filter(p=>p.active))}.`,'This takes effect on the live shop straight away.'],'Change prices'))return;
+    btn.disabled=true;
+    try{await api('/admin/products/prices','PUT',{changes:list});d.remove();toast('Prices changed');go('products')}catch(x){err.textContent=x.message;btn.disabled=false}
+  };
+}
 async function productsPage(el){
   const [rows,cats]=await Promise.all([api('/admin/products'),api('/admin/categories')]);
   const cat=Object.fromEntries(cats.map(c=>[c.id,c.name]));
-  el.innerHTML=topbar(`Products (${rows.length})`,'<button class="btn btn-primary" data-new>+ New product</button>')+table(['','Name','Category','Price','Stock','Shown on site',''],rows.map(p=>`<tr><td><img class="thumb" src="${esc(imageUrl(p.gallery[0]))}" alt="" loading="lazy"/></td><td><strong>${esc(p.name)}</strong><br><small>${esc(p.subtitle)}</small></td><td>${esc(cat[p.category_id]||'—')}</td><td>${money(p.price)}</td><td>${p.in_stock?badge('In stock','green'):badge('Sold out','red')}</td><td>${p.active?badge('Shown','green'):badge('Hidden')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${p.id}">Edit</button><button class="btn btn-sm btn-outline" data-stock="${p.id}">${p.in_stock?'Mark sold out':'Mark in stock'}</button><button class="btn btn-sm btn-danger" data-del="${p.id}">Delete</button></td></tr>`),'No products yet.');
+  el.innerHTML=topbar(`Products (${rows.length})`,'<button class="btn btn-outline" data-prices>Change prices</button><button class="btn btn-primary" data-new>+ New product</button>')+finder(rows,'products')+table(['','Name','Category','Price','Stock','Shown on site',''],rows.map(p=>`<tr><td><img class="thumb" src="${esc(imageUrl(p.gallery[0]))}" alt="" loading="lazy"/></td><td><strong>${esc(p.name)}</strong><br><small>${esc(p.subtitle)}</small></td><td>${esc(cat[p.category_id]||'—')}</td><td>${money(p.price)}</td><td>${p.in_stock?badge('In stock','green'):badge('Sold out','red')}</td><td>${p.active?badge('Shown','green'):badge('Hidden')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${p.id}">Edit</button>${p.active?`<a class="btn btn-sm btn-outline view" href="/product/${esc(p.slug)}" target="_blank" rel="noopener">View</a>`:''}<button class="btn btn-sm btn-outline" data-stock="${p.id}">${p.in_stock?'Mark sold out':'Mark in stock'}</button><button class="btn btn-sm btn-danger" data-del="${p.id}">Delete</button></td></tr>`),'No products yet.');
   const fields=isNew=>[
-    {k:'name',label:'Name',half:1},{k:'price',label:'Price (₹, GST included)',type:'rupees',half:1},
+    {k:'name',label:'Name',half:1,req:1},{k:'price',label:'Price (₹, GST included)',type:'rupees',half:1,req:1},
     {k:'slug',label:'Web address',hint:isNew?'Small letters, numbers and hyphens, for example dark-monsoon. It cannot be changed later.':'thesixthritu.in/product/… (fixed, because orders and Google links use it)',locked:!isNew},
     {k:'active',label:'Show on website',type:'select',options:yesNo,half:1},{k:'in_stock',label:'In stock',type:'select',options:yesNo,half:1},
     {k:'gallery',label:'Images',type:'images',hint:'The first image is the main one. Portrait images (3:4) look best.'},
     {k:'subtitle',label:'Subtitle'},{k:'character',label:'Character',half:1},{k:'mood',label:'Mood',half:1},{k:'notes',label:'Key notes'},{k:'description',label:'Description',type:'area'},
     {k:'gender',label:'Made for',type:'select',options:[['','Not set'],['Male','Him'],['Female','Her'],['Unisex','Unisex']],half:1},{k:'category_id',label:'Category',type:'select',options:[['','None'],...cats.map(c=>[String(c.id),c.name])],half:1},{k:'sort_order',label:'Position in shop',type:'int',half:1}];
+  $('[data-prices]',el).onclick=e=>act(e.target,()=>pricesModal(rows));
   $('[data-new]',el).onclick=()=>formModal('New product',fields(true),{active:0,in_stock:1,gallery:[],sort_order:rows.length+1},v=>api('/admin/products','POST',v));
   onRow(el,'edit',rows,p=>formModal(`Edit ${p.name}`,fields(false),p,async v=>{
-    if(v.price!==p.price&&!confirm(`Change the price customers pay from ${money(p.price)} to ${money(v.price)}? It takes effect immediately.`))throw new Error('Price change cancelled.');
+    if(v.price!==p.price&&!await ask(`Change the price of ${p.name}?`,[`From ${money(p.price)} to ${money(v.price)}.`,'This takes effect on the live shop straight away.'],'Change price'))throw new Error('Not saved: the price change was cancelled.');
     return api('/admin/products/'+p.id,'PUT',v);
   }));
   onRow(el,'stock',rows,async(p,b)=>{if(await act(b,()=>api('/admin/products/'+p.id,'PUT',{in_stock:p.in_stock?0:1}),'Updated'))go('products')});
@@ -343,36 +439,46 @@ async function categoriesPage(el){
 }
 
 /* ---------- Offers and coupons ---------- */
-function runState(r,ends){
+function stateOf(r,ends){
   const now=Date.now();
-  if(!r.active)return badge('Off');
-  if(r.starts_at&&new Date(r.starts_at)>now)return badge('Scheduled','yellow');
-  if(r[ends]&&new Date(r[ends])<now)return badge('Ended','red');
-  if(r.max_uses>0&&r.current_uses>=r.max_uses)return badge('Used up','red');
-  return badge('Live','green');
+  if(!r.active)return'Off';
+  if(r.starts_at&&new Date(r.starts_at)>now)return'Scheduled';
+  if(r[ends]&&new Date(r[ends])<now)return'Ended';
+  if(r.max_uses>0&&r.current_uses>=r.max_uses)return'Used up';
+  return'Live';
 }
+const runState=(r,ends)=>{const st=stateOf(r,ends);return badge(st,{Live:'green',Scheduled:'yellow',Ended:'red','Used up':'red'}[st])};
 const period=(r,ends)=>r.starts_at||r[ends]?`${fmtDate(r.starts_at)} to ${r[ends]?fmtDate(r[ends]):'no end'}`:'Always';
 const uses=r=>r.current_uses+(r.max_uses>0?' of '+r.max_uses:'');
+const couponText=c=>`${c.discount_type==='percentage'?c.discount_amount+'%':money(c.discount_amount)} off${c.min_cart?` on orders above ${money(c.min_cart)}`:''}`;
 const productNames=(slugs,options)=>!slugs.length||options.every(([s])=>slugs.includes(s))?'All products':slugs.map(s=>(options.find(o=>o[0]===s)||[s,s])[1]).join(', ');
 async function offersPage(el){
-  const [rows,options]=await Promise.all([api('/admin/offers'),productOptions()]);
-  el.innerHTML=topbar(`Combo Offers (${rows.length})`,'<button class="btn btn-primary" data-new>+ New combo</button>')+'<p class="muted note">A live combo is applied automatically in the shopping bag. One combo applies per order, and customers always get whichever of combo or coupon saves them more.</p>'+table(['Name','Price','Products','Same fragrance twice','Used','Period','Status',''],rows.map(o=>`<tr><td><strong>${esc(o.title)}</strong><br><small>${esc(o.description)}</small></td><td>${o.pick_count} for ${money(o.combo_price)}</td><td><small>${esc(productNames(o.eligible_products,options))}</small></td><td>${o.allow_duplicates?'Allowed':'Not allowed'}</td><td>${uses(o)}</td><td>${period(o,'ends_at')}</td><td>${runState(o,'ends_at')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${o.id}">Edit</button><button class="btn btn-sm btn-outline" data-toggle="${o.id}">${o.active?'Turn off':'Turn on'}</button><button class="btn btn-sm btn-danger" data-del="${o.id}">Delete</button></td></tr>`),'No combo offers yet.');
-  const fields=[{k:'title',label:'Name shown to customers'},{k:'description',label:'Description'},{k:'pick_count',label:'Number of fragrances',type:'int',half:1},{k:'combo_price',label:'Combo price (₹)',type:'rupees',half:1},{k:'eligible_products',label:'Products that count',type:'products',options,hint:'With none ticked, every product counts.'},{k:'allow_duplicates',label:'Same fragrance may be used twice',type:'select',options:[[0,'No, all different'],[1,'Yes']],half:1},{k:'max_uses',label:'Total uses (0 = unlimited)',type:'int',half:1},{k:'starts_at',label:'Starts (empty = now)',type:'date',half:1},{k:'ends_at',label:'Ends (empty = never)',type:'date',half:1},{k:'active',label:'Turned on',type:'select',options:yesNo,half:1}];
-  $('[data-new]',el).onclick=()=>formModal('New combo offer',fields,{pick_count:2,allow_duplicates:0,active:0,max_uses:0,eligible_products:options.map(o=>o[0])},v=>api('/admin/offers','POST',v));
-  onRow(el,'edit',rows,o=>formModal(`Edit ${o.title}`,fields,o,v=>api('/admin/offers/'+o.id,'PUT',v)));
-  onRow(el,'toggle',rows,async(o,b)=>{if(await act(b,()=>api('/admin/offers/'+o.id,'PUT',{active:o.active?0:1}),o.active?'Offer turned off':'Offer turned on'))go('offers')});
+  const [rows,products]=await Promise.all([api('/admin/offers'),api('/admin/products')]),options=products.map(p=>[p.slug,p.name]);
+  el.innerHTML=topbar(`Combo Offers (${rows.length})`,'<button class="btn btn-primary" data-new>+ New combo</button>')+'<p class="muted note">A live combo is applied automatically in the shopping bag. One combo applies per order, and customers always get whichever of combo or coupon saves them more.</p>'+table(['Name','Price','Customer saves','Products','Same fragrance twice','Used','Period','Status',''],rows.map(o=>`<tr><td><strong>${esc(o.title)}</strong><br><small>${esc(o.description)}</small></td><td>${o.pick_count} for ${money(o.combo_price)}</td><td>${esc(savingText(o,products))}</td><td><small>${esc(productNames(o.eligible_products,options))}</small></td><td>${o.allow_duplicates?'Allowed':'Not allowed'}</td><td>${uses(o)}</td><td>${period(o,'ends_at')}</td><td>${runState(o,'ends_at')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${o.id}">Edit</button><button class="btn btn-sm btn-outline" data-toggle="${o.id}">${o.active?'Turn off':'Turn on'}</button><button class="btn btn-sm btn-danger" data-del="${o.id}">Delete</button></td></tr>`),'No combo offers yet.');
+  const fields=[{k:'title',label:'Name shown to customers',req:1},{k:'description',label:'Description'},{k:'pick_count',label:'Number of fragrances',type:'int',half:1},{k:'combo_price',label:'Combo price (₹)',type:'rupees',half:1},{k:'eligible_products',label:'Products that count',type:'products',options,hint:'With none ticked, every product counts.'},{k:'allow_duplicates',label:'Same fragrance may be used twice',type:'select',options:[[0,'No, all different'],[1,'Yes']],half:1},{k:'max_uses',label:'Total uses (0 = unlimited)',type:'int',half:1},{k:'starts_at',label:'Starts (empty = now)',type:'date',half:1},{k:'ends_at',label:'Ends (empty = never)',type:'date',half:1},{k:'active',label:'Turned on',type:'select',options:yesNo,half:1},{k:'preview',type:'info',text:v=>`<p>${v.pick_count>1&&v.combo_price?`${v.pick_count} fragrances for ${money(v.combo_price)}. ${esc(savingText(v,products))}.`:'Enter the number of fragrances and the price.'}</p><p>After saving this offer is <strong>${{Live:'live for customers',Off:'off',Scheduled:'scheduled',Ended:'ended, because its end date has passed','Used up':'used up'}[stateOf({...v,current_uses:v.max_uses?0:1},'ends_at')]}</strong>.</p>`}];
+  // Anything that puts an offer in front of customers is confirmed first.
+  const okToGoLive=async(o,before)=>stateOf(o,'ends_at')!=='Live'||await ask(before&&stateOf(before,'ends_at')==='Live'?'Change this live offer?':'Make this offer live now?',[`${shopName(o)}: ${o.pick_count} for ${money(o.combo_price)}. ${savingText(o,products)}.`,'Customers get it in the shopping bag straight away.'],before&&stateOf(before,'ends_at')==='Live'?'Save changes':'Make it live');
+  const put=(v,before,send)=>okToGoLive({current_uses:0,...before,...v},before).then(ok=>{if(!ok)throw new Error('Not saved.');return send()});
+  $('[data-new]',el).onclick=()=>formModal('New combo offer',fields,{pick_count:2,allow_duplicates:0,active:0,max_uses:0,eligible_products:options.map(o=>o[0])},v=>put(v,null,()=>api('/admin/offers','POST',v)));
+  onRow(el,'edit',rows,o=>formModal(`Edit ${o.title}`,fields,o,v=>put(v,o,()=>api('/admin/offers/'+o.id,'PUT',v))));
+  onRow(el,'toggle',rows,async(o,b)=>{if(!o.active&&!await okToGoLive({...o,active:1},o))return;if(await act(b,()=>api('/admin/offers/'+o.id,'PUT',{active:o.active?0:1}),o.active?'Offer turned off':'Offer turned on'))go('offers')});
   onRow(el,'del',rows,removeRecord('/admin/offers',o=>o.title,'offers'));
 }
 async function couponsPage(el){
   const [rows,options]=await Promise.all([api('/admin/coupons'),productOptions()]);
   const worth=c=>c.discount_type==='percentage'?`${c.discount_amount}%${c.max_discount?` (up to ${money(c.max_discount)})`:''}`:money(c.discount_amount);
-  el.innerHTML=topbar(`Coupons (${rows.length})`,'<button class="btn btn-primary" data-new>+ New coupon</button>')+table(['Code','Discount','Minimum order','Products','Used','Visibility','Period','Status',''],rows.map(c=>`<tr><td><strong>${esc(c.code)}</strong><br><small>${esc(c.description)}</small></td><td>${worth(c)}</td><td>${c.min_cart?money(c.min_cart):'None'}</td><td><small>${esc(productNames(c.eligible_products,options))}${c.excluded_products.length?`<br>Not: ${esc(productNames(c.excluded_products,[...options,['','']]))}`:''}</small></td><td>${uses(c)}</td><td>${c.visibility==='public'?badge('Public','blue'):badge('Hidden')}</td><td>${period(c,'expires_at')}</td><td>${runState(c,'expires_at')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${c.id}">Edit</button><button class="btn btn-sm btn-danger" data-del="${c.id}">Delete</button></td></tr>`),'No coupons yet.');
+  el.innerHTML=topbar(`Coupons (${rows.length})`,'<button class="btn btn-primary" data-new>+ New coupon</button>')+finder(rows,'coupons')+table(['Code','Discount','Minimum order','Products','Used','Visibility','Period','Status',''],rows.map(c=>`<tr><td><strong>${esc(c.code)}</strong><br><small>${esc(c.description)}</small></td><td>${worth(c)}</td><td>${c.min_cart?money(c.min_cart):'None'}</td><td><small>${esc(productNames(c.eligible_products,options))}${c.excluded_products.length?`<br>Not: ${esc(productNames(c.excluded_products,[...options,['','']]))}`:''}</small></td><td>${uses(c)}</td><td>${c.visibility==='public'?badge('Public','blue'):badge('Hidden')}</td><td>${period(c,'expires_at')}</td><td>${runState(c,'expires_at')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${c.id}">Edit</button><button class="btn btn-sm btn-outline" data-toggle="${c.id}">${c.active?'Turn off':'Turn on'}</button><button class="btn btn-sm btn-danger" data-del="${c.id}">Delete</button></td></tr>`),'No coupons yet.');
   const pct=v=>v.discount_type==='percentage';
-  const fields=[{k:'code',label:'Code',half:1},{k:'discount_type',label:'Type',type:'select',options:[['fixed','Fixed amount'],['percentage','Percentage']],half:1},{k:'fixed_amount',label:'Discount (₹)',type:'rupees',half:1,show:v=>!pct(v)},{k:'percent',label:'Discount (%)',type:'int',half:1,show:pct},{k:'max_discount',label:'Maximum discount (₹, 0 = no limit)',type:'rupees',half:1,show:pct},{k:'min_cart',label:'Minimum order (₹)',type:'rupees',half:1},{k:'max_uses',label:'Total uses (0 = unlimited)',type:'int',half:1},{k:'per_customer_limit',label:'Uses per customer (0 = unlimited)',type:'int',half:1},{k:'visibility',label:'Visibility',type:'select',options:[['hidden','Hidden: only people with the code'],['public','Public: shown in the shopping bag']],half:1},{k:'combo_mode',label:'With a combo offer',type:'select',options:[['outside_set','Only on items outside the combo'],['never','Never with a combo']],half:1},{k:'eligible_products',label:'Works on',type:'products',options,hint:'With none ticked, it works on every product.'},{k:'excluded_products',label:'Never works on',type:'products',options},{k:'starts_at',label:'Starts (empty = now)',type:'date',half:1},{k:'expires_at',label:'Ends (empty = never)',type:'date',half:1},{k:'description',label:'Description for customers'},{k:'display_order',label:'Position in list',type:'int',half:1},{k:'active',label:'Turned on',type:'select',options:yesNo,half:1}];
+  const fields=[{k:'code',label:'Code',half:1,req:1},{k:'discount_type',label:'Type',type:'select',options:[['fixed','Fixed amount'],['percentage','Percentage']],half:1},{k:'fixed_amount',label:'Discount (₹)',type:'rupees',half:1,show:v=>!pct(v)},{k:'percent',label:'Discount (%)',type:'int',half:1,show:pct},{k:'max_discount',label:'Maximum discount (₹, 0 = no limit)',type:'rupees',half:1,show:pct},{k:'min_cart',label:'Minimum order (₹)',type:'rupees',half:1},{k:'max_uses',label:'Total uses (0 = unlimited)',type:'int',half:1},{k:'per_customer_limit',label:'Uses per customer (0 = unlimited)',type:'int',half:1},{k:'visibility',label:'Visibility',type:'select',options:[['hidden','Hidden: only people with the code'],['public','Public: shown in the shopping bag']],half:1},{k:'combo_mode',label:'With a combo offer',type:'select',options:[['outside_set','Only on items outside the combo'],['never','Never with a combo']],half:1},{k:'eligible_products',label:'Works on',type:'products',options,hint:'With none ticked, it works on every product.'},{k:'excluded_products',label:'Never works on',type:'products',options},{k:'starts_at',label:'Starts (empty = now)',type:'date',half:1},{k:'expires_at',label:'Ends (empty = never)',type:'date',half:1},{k:'description',label:'Description for customers',hint:'Leave empty to write it automatically from the amounts above, so it is never out of date.'},{k:'display_order',label:'Position in list',type:'int',half:1},{k:'active',label:'Turned on',type:'select',options:yesNo,half:1},{k:'preview',type:'info',text:raw=>{
+    const v=pack(raw);if(!v.discount_amount)return'';
+    const said=(v.description.match(/₹\s?([\d,]+)/g)||[]).map(x=>Number(x.replace(/\D/g,''))*100),wrong=said.length&&v.min_cart&&!said.includes(v.min_cart);
+    const easy=v.active&&v.visibility==='hidden'&&!v.max_uses&&v.code.length<6;
+    return`<p>${v.visibility==='public'?'Customers see':'What it does'}: ${esc(v.description||couponText(v))}</p>${wrong?`<p class="warn">The description does not mention the minimum order of ${money(v.min_cart)}.</p>`:''}${easy?'<p class="warn">A short code with unlimited uses is easy to guess. A longer code or a limit is safer.</p>':''}`}}];
   const open=c=>({...c,fixed_amount:pct(c)?0:c.discount_amount,percent:pct(c)?c.discount_amount:0});
   const pack=({fixed_amount,percent,...v})=>({...v,discount_amount:pct(v)?percent:fixed_amount,max_discount:pct(v)?v.max_discount:0});
   $('[data-new]',el).onclick=()=>formModal('New coupon',fields,{discount_type:'fixed',visibility:'hidden',combo_mode:'outside_set',active:0,min_cart:0,max_discount:0},v=>api('/admin/coupons','POST',pack(v)));
   onRow(el,'edit',rows,c=>formModal(`Edit ${c.code}`,fields,open(c),v=>api('/admin/coupons/'+c.id,'PUT',pack(v))));
+  onRow(el,'toggle',rows,async(c,b)=>{if(!c.active&&!await ask(`Turn on ${c.code}?`,[couponText(c)+'.','Customers can use it straight away.'],'Turn on'))return;if(await act(b,()=>api('/admin/coupons/'+c.id,'PUT',{active:c.active?0:1}),c.active?'Coupon turned off':'Coupon turned on'))go('coupons')});
   onRow(el,'del',rows,removeRecord('/admin/coupons',c=>c.code,'coupons'));
 }
 
@@ -380,20 +486,20 @@ async function couponsPage(el){
 async function reviewsPage(el){
   const [rows,options]=await Promise.all([api('/admin/reviews'),productOptions().then(Object.fromEntries)]);
   setCount('reviews',rows.filter(r=>!r.approved).length);
-  el.innerHTML=topbar(`Reviews (${rows.length})`)+'<p class="muted note">Reviews appear on the website only after you approve them. "Verified purchase" is set automatically when the order number matches a real paid order.</p>'+table(['Fragrance','Review','Order','Date','Status',''],rows.map(r=>`<tr><td>${esc(options[r.product_slug]||r.product_slug)}</td><td class="long"><strong>${esc(r.customer_name)}</strong> <span class="stars" aria-label="${r.rating} out of 5">${'★'.repeat(r.rating)}</span><br>${esc(r.text)}</td><td>${esc(r.order_number||'—')}<br>${r.verified_purchase?badge('Verified purchase','green'):badge('Not verified')}</td><td>${fmtDate(r.created_at)}</td><td>${r.approved?badge('On website','green'):badge('Waiting','yellow')}</td><td class="actions"><button class="btn btn-sm ${r.approved?'btn-outline':'btn-primary'}" data-approve="${r.id}">${r.approved?'Hide':'Approve'}</button><button class="btn btn-sm btn-danger" data-del="${r.id}">Delete</button></td></tr>`),'No reviews yet. They appear here when customers submit them on a product page.');
+  el.innerHTML=topbar(`Reviews (${rows.length})`)+'<p class="muted note">Reviews appear on the website only after you approve them. "Verified purchase" is set automatically when the order number matches a real paid order.</p>'+finder(rows,'reviews')+table(['Fragrance','Review','Order','Date','Status',''],rows.map(r=>`<tr><td>${esc(options[r.product_slug]||r.product_slug)}</td><td class="long"><strong>${esc(r.customer_name)}</strong> <span class="stars" aria-label="${r.rating} out of 5">${'★'.repeat(r.rating)}</span><br>${esc(r.text)}</td><td>${esc(r.order_number||'—')}<br>${r.verified_purchase?badge('Verified purchase','green'):badge('Not verified')}</td><td>${fmtDate(r.created_at)}</td><td>${r.approved?badge('On website','green'):badge('Waiting','yellow')}</td><td class="actions"><button class="btn btn-sm ${r.approved?'btn-outline':'btn-primary'}" data-approve="${r.id}">${r.approved?'Hide':'Approve'}</button><button class="btn btn-sm btn-danger" data-del="${r.id}">Delete</button></td></tr>`),'No reviews yet. They appear here when customers submit them on a product page.');
   onRow(el,'approve',rows,async(r,b)=>{if(await act(b,()=>api('/admin/reviews/'+r.id,'PUT',{approved:r.approved?0:1}),r.approved?'Hidden from the website':'Now on the website'))go('reviews')});
   onRow(el,'del',rows,removeRecord('/admin/reviews',r=>`the review by ${r.customer_name}`,'reviews'));
 }
 async function messagesPage(el){
   const rows=await api('/admin/messages'),color={new:'yellow',read:'blue',replied:'green'};
   setCount('messages',rows.filter(m=>m.status==='new').length);
-  el.innerHTML=topbar(`Messages (${rows.length})`)+table(['From','Message','Date','Status',''],rows.map(m=>`<tr><td><strong>${esc(m.name)}</strong><br><a href="mailto:${esc(encodeURIComponent(m.email).replace('%40','@'))}?subject=${esc(encodeURIComponent('Re: '+m.subject))}">${esc(m.email)}</a><br><small>${esc(m.phone)}</small></td><td class="long"><strong>${esc(m.subject)}</strong><br>${esc(m.message).replace(/\n/g,'<br>')}</td><td>${fmtDateTime(m.created_at)}</td><td>${badge(m.status,color[m.status])}</td><td class="actions"><select data-state="${m.id}" aria-label="Status">${['new','read','replied','archived'].map(s=>`<option${s===m.status?' selected':''}>${s}</option>`).join('')}</select><button class="btn btn-sm btn-danger" data-del="${m.id}">Delete</button></td></tr>`),'No messages yet. They appear here when someone uses the contact form.');
+  el.innerHTML=topbar(`Messages (${rows.length})`)+finder(rows,'messages')+table(['From','Message','Date','Status',''],rows.map(m=>`<tr><td><strong>${esc(m.name)}</strong><br><a href="mailto:${esc(encodeURIComponent(m.email).replace('%40','@'))}?subject=${esc(encodeURIComponent('Re: '+m.subject))}">${esc(m.email)}</a><br><small>${esc(m.phone)}</small></td><td class="long"><strong>${esc(m.subject)}</strong><br>${esc(m.message).replace(/\n/g,'<br>')}</td><td>${fmtDateTime(m.created_at)}</td><td>${badge(m.status,color[m.status])}</td><td class="actions"><select data-state="${m.id}" aria-label="Status">${['new','read','replied','archived'].map(s=>`<option${s===m.status?' selected':''}>${s}</option>`).join('')}</select><button class="btn btn-sm btn-danger" data-del="${m.id}">Delete</button></td></tr>`),'No messages yet. They appear here when someone uses the contact form.');
   $$('[data-state]',el).forEach(s=>{s.onchange=async()=>{await act(s,()=>api('/admin/messages/'+s.dataset.state,'PUT',{status:s.value}),'Updated');go('messages')}});
   onRow(el,'del',rows,removeRecord('/admin/messages',m=>`the message from ${m.name}`,'messages'));
 }
 async function subscribersPage(el){
   const rows=await api('/admin/subscribers'),on=rows.filter(s=>s.status==='subscribed');
-  el.innerHTML=topbar(`Newsletter (${on.length} subscribed)`,'<button class="btn btn-outline" data-csv>Export CSV</button>')+table(['Email','Joined','Status',''],rows.map(s=>`<tr><td>${esc(s.email)}</td><td>${fmtDateTime(s.created_at)}</td><td>${s.status==='subscribed'?badge('Subscribed','green'):badge('Unsubscribed')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-flip="${s.id}">${s.status==='subscribed'?'Unsubscribe':'Resubscribe'}</button><button class="btn btn-sm btn-danger" data-del="${s.id}">Delete</button></td></tr>`),'No subscribers yet.');
+  el.innerHTML=topbar(`Newsletter (${on.length} subscribed)`,'<button class="btn btn-outline" data-csv>Export CSV</button>')+finder(rows,'subscribers')+table(['Email','Joined','Status',''],rows.map(s=>`<tr><td>${esc(s.email)}</td><td>${fmtDateTime(s.created_at)}</td><td>${s.status==='subscribed'?badge('Subscribed','green'):badge('Unsubscribed')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-flip="${s.id}">${s.status==='subscribed'?'Unsubscribe':'Resubscribe'}</button><button class="btn btn-sm btn-danger" data-del="${s.id}">Delete</button></td></tr>`),'No subscribers yet.');
   $('[data-csv]',el).onclick=()=>on.length?saveCSV([['Email','Joined'],...on.map(s=>[s.email,s.created_at])],'tsr-newsletter.csv'):toast('No subscribers to export');
   onRow(el,'flip',rows,async(s,b)=>{if(await act(b,()=>api('/admin/subscribers/'+s.id,'PUT',{status:s.status==='subscribed'?'unsubscribed':'subscribed'}),'Updated'))go('subscribers')});
   onRow(el,'del',rows,removeRecord('/admin/subscribers',s=>s.email,'subscribers'));
@@ -401,7 +507,7 @@ async function subscribersPage(el){
 let leadsFrom=0;
 async function leadsPage(el){
   const size=50,{leads:rows,total}=await api(`/admin/leads?limit=${size}&offset=${leadsFrom}`);
-  el.innerHTML=topbar(`Leads (${total})`,'<button class="btn btn-outline" data-csv>Export CSV</button>')+table(['Name','Phone','Date of birth','Source','Date',''],rows.map(l=>`<tr><td><strong>${esc(l.name)}</strong></td><td>${esc(l.phone)}</td><td>${esc(l.dob||'—')}</td><td>${esc(l.source)}</td><td>${fmtDateTime(l.created_at)}</td><td class="actions"><button class="btn btn-sm btn-danger" data-del="${l.id}">Delete</button></td></tr>`),'No leads yet.')+(total>size?`<div class="pager"><button class="btn btn-sm btn-outline" data-step="${-size}"${leadsFrom?'':' disabled'}>&larr; Newer</button><span>${leadsFrom+1} to ${Math.min(total,leadsFrom+size)} of ${total}</span><button class="btn btn-sm btn-outline" data-step="${size}"${leadsFrom+size<total?'':' disabled'}>Older &rarr;</button></div>`:'');
+  el.innerHTML=topbar(`Leads (${total})`,'<button class="btn btn-outline" data-csv>Export CSV</button>')+finder(rows,'this page')+table(['Name','Phone','Date of birth','Source','Date',''],rows.map(l=>`<tr><td><strong>${esc(l.name)}</strong></td><td>${esc(l.phone)}</td><td>${esc(l.dob||'—')}</td><td>${esc(l.source)}</td><td>${fmtDateTime(l.created_at)}</td><td class="actions"><button class="btn btn-sm btn-danger" data-del="${l.id}">Delete</button></td></tr>`),'No leads yet.')+(total>size?`<div class="pager"><button class="btn btn-sm btn-outline" data-step="${-size}"${leadsFrom?'':' disabled'}>&larr; Newer</button><span>${leadsFrom+1} to ${Math.min(total,leadsFrom+size)} of ${total}</span><button class="btn btn-sm btn-outline" data-step="${size}"${leadsFrom+size<total?'':' disabled'}>Older &rarr;</button></div>`:'');
   $$('[data-step]',el).forEach(b=>{b.onclick=()=>{leadsFrom+=+b.dataset.step;go('leads')}});
   $('[data-csv]',el).onclick=e=>act(e.target,async()=>{const all=[];while(all.length<total){const page=(await api(`/admin/leads?limit=200&offset=${all.length}`)).leads;if(!page.length)break;all.push(...page)}if(!all.length)throw new Error('No leads to export');saveCSV([['Name','Phone','Date of birth','Source','Date'],...all.map(l=>[l.name,l.phone,l.dob,l.source,l.created_at])],'tsr-leads.csv')},'Leads exported');
   onRow(el,'del',rows,removeRecord('/admin/leads',l=>l.name,'leads'));
@@ -409,11 +515,17 @@ async function leadsPage(el){
 
 /* ---------- System ---------- */
 async function settingsPage(el){
-  const d=await api('/admin/status');
+  const [d,me]=await Promise.all([api('/admin/status'),api('/admin/me')]);
   setCount('settings',d.failed_jobs.length);
-  el.innerHTML=topbar('System')+`<section class="order-detail"><h4>Business</h4><div class="row"><span class="lbl">Email</span><span>thesixthritu@gmail.com</span></div><div class="row"><span class="lbl">GSTIN</span><span>24AJWPG1884D1Z2</span></div><div class="row"><span class="lbl">Website</span><span>www.thesixthritu.in</span></div></section><h3 class="sub">Connected services</h3>`+
+  el.innerHTML=topbar('System')+`<section class="order-detail"><h4>Your account</h4><div class="row"><span class="lbl">Signed in as</span><span>${esc(me.email)}</span></div><div class="row"><span class="lbl">Role</span><span>${esc(me.role.replace('_',' '))}</span></div><button class="btn btn-outline" data-password>Change password</button></section><section class="order-detail"><h4>Business</h4><div class="row"><span class="lbl">Email</span><span>thesixthritu@gmail.com</span></div><div class="row"><span class="lbl">GSTIN</span><span>24AJWPG1884D1Z2</span></div><div class="row"><span class="lbl">Website</span><span>www.thesixthritu.in</span></div></section><h3 class="sub">Connected services</h3>`+
     table(['Service','Status'],[['Database',true],...d.services].map(([n,ok])=>`<tr><td>${esc(n)}</td><td>${ok?badge('Connected','green'):badge('Not set up','yellow')}</td></tr>`),'')+
     '<h3 class="sub">Tasks that need attention</h3>'+table(['Task','Order','Problem','Date',''],d.failed_jobs.map(j=>`<tr><td>${esc(j.job_type.replace(/_/g,' '))}</td><td>${esc(j.order_number||'—')}</td><td class="long">${esc(j.error)}</td><td>${fmtDateTime(j.created_at)}</td><td class="actions"><button class="btn btn-sm btn-outline" data-done="${j.id}">Mark as dealt with</button></td></tr>`),'Nothing needs attention.');
+  $('[data-password]',el).onclick=()=>{
+    const box=(k,l,a)=>`<div class="form-group"><label for="p-${k}">${l}</label><input id="p-${k}" type="password" autocomplete="${a}-password" required/></div>`;
+    const w=openDialog(`<form class="modal small" novalidate><h3>Change password</h3><input type="email" autocomplete="username" value="${esc(me.email)}" hidden/>${box('now','Current password','current')}${box('new','New password (at least 10 characters)','new')}${box('again','New password again','new')}<p class="muted">Your current password stops working at once. Other devices already signed in stay signed in for up to 24 hours.</p><p class="err-text" role="alert"></p><div class="modal-actions"><button type="button" class="btn btn-outline" data-cancel>Cancel</button><button class="btn btn-primary">Change password</button></div></form>`,()=>w.remove());
+    $('[data-cancel]',w).onclick=()=>w.remove();
+    $('form',w).onsubmit=async e=>{e.preventDefault();const err=$('.err-text',w),b=$('.btn-primary',w);err.textContent='';if($('#p-new',w).value!==$('#p-again',w).value){err.textContent='The two new passwords are not the same.';return}b.disabled=true;try{await api('/admin/me/password','PUT',{current:$('#p-now',w).value,next:$('#p-new',w).value});w.remove();toast('Password changed')}catch(x){err.textContent=x.message;b.disabled=false}};
+  };
   onRow(el,'done',d.failed_jobs,async(j,b)=>{if(await act(b,()=>api('/admin/failed-jobs/'+j.id,'PUT',{}),'Cleared'))go('settings')});
 }
 render();
