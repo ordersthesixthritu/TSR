@@ -136,7 +136,7 @@ router.get('/dashboard', authenticate, route('Could not fetch dashboard', async 
 const productRules = {
   name: text('Name', 120, true), subtitle: text('Subtitle', 200), character: text('Character', 200), notes: text('Notes', 300),
   description: text('Description', 3000), mood: text('Mood', 100), gender: oneOf('Made for', '', 'Male', 'Female', 'Unisex'),
-  price: money('Price', 100), gallery: images, active: flag(), in_stock: flag(), sort_order: whole('Order', 0, 9999),
+  price: money('Price', 100), original_price: v => v === null || v === '' || v === 0 ? null : money('Original price', 100)(v), gallery: images, active: flag(), in_stock: flag(), sort_order: whole('Order', 0, 9999),
   category_id: v => v === null || v === '' ? null : whole('Category', 1, 1e9)(Number(v)),
 };
 const productRow = p => ({ ...p, gallery: list(p.gallery).length ? list(p.gallery) : [p.image].filter(Boolean) });

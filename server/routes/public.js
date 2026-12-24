@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import db from '../db/index.js';
 import { inBackground, contactReceived } from '../services/emails.js';
-import { activeOffers, usableCoupon, list, activeProducts } from '../lib/catalogue.js';
+import { activeOffers, usableCoupon, list, activeProducts, wasPrice } from '../lib/catalogue.js';
 
 const router = Router();
 
@@ -89,17 +89,19 @@ router.get('/products', async (_req, res) => {
   }
 });
 
-// Google Merchant Center feed, served at /google-merchant-feed.tsv. Built from the database so the feed price is always the selling price.
+// Google Merchant Center feed, served at /google-merchant-feed.tsv. Built from the database, so shoppers always see the selling price.
+// Google's rule for a reduced product: `price` is the former price and `sale_price` the selling price. Without a former price, `price` is the selling price.
 router.get('/merchant-feed', async (_req, res) => {
   try {
     const site = 'https://www.thesixthritu.in', cell = v => String(v ?? '').replace(/\s+/g, ' ').trim();
     const address = p => encodeURI(p.startsWith('/') ? site + p : p);
+    const inr = paise => `${(paise / 100).toFixed(2)} INR`;
     const audience = { Male: 'For Him', Female: 'For Her', Unisex: 'Unisex' };
-    const head = ['id', 'title', 'description', 'link', 'image_link', 'additional_image_link', 'price', 'availability', 'condition', 'brand', 'google_product_category', 'product_type'];
+    const head = ['id', 'title', 'description', 'link', 'image_link', 'additional_image_link', 'price', 'sale_price', 'availability', 'condition', 'brand', 'google_product_category', 'product_type'];
     const rows = (await catalogue()).filter(p => p.price > 0).map(p => {
       const shots = p.gallery.length ? p.gallery : [p.image];
       return [p.slug, `${p.name} Extrait de Parfum by The Sixth Ritu`, p.description, `${site}/product/${p.slug}`, address(shots[0]), shots.slice(1, 3).map(address).join(','),
-        `${(p.price / 100).toFixed(2)} INR`, p.in_stock ? 'in_stock' : 'out_of_stock', 'new', 'The Sixth Ritu', 'Health & Beauty > Personal Care > Cosmetics > Perfume & Cologne',
+        inr(wasPrice(p) || p.price), wasPrice(p) ? inr(p.price) : '', p.in_stock ? 'in_stock' : 'out_of_stock', 'new', 'The Sixth Ritu', 'Health & Beauty > Personal Care > Cosmetics > Perfume & Cologne',
         ['Fragrances', 'Extrait de Parfum', audience[p.gender]].filter(Boolean).join(' > ')].map(cell).join('\t');
     });
     res.setHeader('Content-Type', 'text/tab-separated-values; charset=utf-8');

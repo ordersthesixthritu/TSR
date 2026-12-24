@@ -41,8 +41,11 @@ export async function orderItems(order) {
   });
 }
 
+// The former price, only while it is higher than the selling price. Display, feed and structured data all use this.
+export const wasPrice = p => p.original_price > p.price ? p.original_price : null;
+
 // Everything customers can see, in shop order.
 export const activeProducts = async () => (await db.prepare(
-  `SELECT p.slug, p.name, p.subtitle, p.character, p.notes, p.description, p.price, p.image, p.gallery, p.in_stock, p.mood, p.gender, p.category_id, c.slug AS category_slug, c.name AS category_name
+  `SELECT p.slug, p.name, p.subtitle, p.character, p.notes, p.description, p.price, p.original_price, p.image, p.gallery, p.in_stock, p.mood, p.gender, p.category_id, c.slug AS category_slug, c.name AS category_name
    FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.active = 1 ORDER BY p.sort_order, p.id`
 ).all()).map(p => ({ ...p, gallery: list(p.gallery) }));

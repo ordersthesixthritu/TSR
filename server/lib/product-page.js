@@ -3,6 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { wasPrice } from './catalogue.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'pages');
 const SITE = 'https://www.thesixthritu.in';
@@ -17,17 +18,19 @@ function template(name) {
 const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const rupees = paise => '₹' + (paise / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 });
 const stock = p => 'https://schema.org/' + (p.in_stock ? 'InStock' : 'OutOfStock');
+// Google's way to say "was 1,499, now 1,199": the offer keeps the selling price, the former one is a strikethrough price.
+const was = p => wasPrice(p) ? { priceSpecification: { '@type': 'UnitPriceSpecification', priceType: 'https://schema.org/StrikethroughPrice', price: wasPrice(p) / 100, priceCurrency: 'INR' } } : {};
 const json = o => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>`;
 
-// The six original fragrances keep their indexed wording; {{price:slug}}, {{amount:slug}} and {{stock:slug}} are filled in here.
+// The six original fragrances keep their indexed wording; {{price:slug}}, {{amount:slug}}, {{was:slug}} and {{stock:slug}} are filled in here.
 function fill(html, products) {
   const bySlug = new Map(products.map(p => [p.slug, p]));
   return html
     .replace(/<li><a href="\/product\/([a-z0-9-]+)">.*?<\/a><\/li>/g, (li, slug) => bySlug.has(slug) ? li : '')
-    .replace(/\{\{(price|amount|stock):([a-z0-9-]+)\}\}/g, (_, kind, slug) => {
+    .replace(/\{\{(price|amount|was|stock):([a-z0-9-]+)\}\}/g, (_, kind, slug) => {
       const p = bySlug.get(slug);
       if (!p) return '';
-      return kind === 'price' ? rupees(p.price) : kind === 'amount' ? String(p.price / 100) : stock(p);
+      return kind === 'price' ? rupees(p.price) : kind === 'amount' ? String(p.price / 100) : kind === 'was' ? JSON.stringify(was(p)).replace(/^\{(.+)\}$/, ',$1').replace('{}', '') : stock(p);
     });
 }
 
@@ -45,7 +48,7 @@ function build(p) {
     tag('property', 'og:type', 'product'), tag('property', 'og:site_name', 'The Sixth Ritu'), tag('property', 'og:locale', 'en_IN'),
     tag('name', 'twitter:card', 'summary_large_image'), tag('name', 'twitter:title', title), tag('name', 'twitter:description', about), tag('name', 'twitter:image', image),
     json({ '@context': 'https://schema.org', '@type': 'Product', name: p.name, description: p.description, image, brand: { '@type': 'Brand', name: 'The Sixth Ritu' }, sku: p.slug, category: 'Fragrances > Extrait de Parfum',
-      offers: { '@type': 'Offer', url, priceCurrency: 'INR', price: p.price / 100, availability: stock(p), seller: { '@type': 'Organization', name: 'The Sixth Ritu' } } }),
+      offers: { '@type': 'Offer', url, priceCurrency: 'INR', price: p.price / 100, ...was(p), availability: stock(p), seller: { '@type': 'Organization', name: 'The Sixth Ritu' } } }),
   ].join('\n    ');
   const body = `<h1>${esc(p.name)}</h1><p>${esc(p.description)}</p>${p.notes ? `<p><strong>Notes:</strong> ${esc(p.notes)}</p>` : ''}<p><strong>Price:</strong> ${rupees(p.price)}</p><p>Inclusive of all applicable taxes. Free shipping across India.</p><nav><a href="/">Home</a> <a href="/shop">Shop All Fragrances</a></nav>`;
   return template('product-view.html')

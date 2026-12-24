@@ -137,8 +137,13 @@ function priceText(p) {
   if (pricingState === 'ready' && p.paise) return rupees(p.paise);
   return pricingState === 'error' ? '<span class="price-off">Price unavailable</span>' : '<span class="price-wait" role="img" aria-label="Loading price"></span>';
 }
+// The former price is shown only while it is higher than the selling price. The percentage is rounded down, so it never promises more than the saving.
+const wasPrice = p => pricingState === 'ready' && p.wasPaise > p.paise ? p.wasPaise : 0;
+const offText = p => { const off = wasPrice(p) && Math.floor((1 - p.paise / p.wasPaise) * 100); return off ? off + '% OFF' : ''; };
+const priceAndWas = p => priceText(p) + (wasPrice(p) ? ` <del><span class="sr-only">Original price </span>${rupees(p.wasPaise)}</del>` : '');
 const addButton = (p, cls = '', attrs = '') => p.soldOut ? `<button class="btn${cls}" disabled>Sold Out</button>` : `<button class="btn${cls}" data-add="${p.slug}"${attrs}>Add to Bag</button>`;
-const priceTag = p => `<span class="price" data-price="${p.slug}">${priceText(p)}</span>`;
+const priceTag = p => `<span class="price" data-price="${p.slug}">${priceAndWas(p)}</span>`;
+const offBadge = p => `<span class="off" data-off="${p.slug}">${offText(p)}</span>`;
 const field = (p, key) => `<span data-field="${p.slug}.${key}">${esc(p[key])}</span>`;
 const genderLabel = p => ({ Male: 'For Him', Female: 'For Her', Unisex: 'Unisex' }[p.gender] || '');
 
@@ -159,6 +164,7 @@ function productCard(p) {
   return `<article class="card">
     <div class="card-media">
       <a href="/product/${p.slug}" data-select="${p.slug}" tabindex="-1" aria-hidden="true">${picture(cover(p), p.name)}${alt ? picture(alt, '', { cls: 'card-alt' }) : ''}</a>
+      ${offBadge(p)}
       <button class="card-wish${saved ? ' active' : ''}" data-wish="${p.slug}" aria-pressed="${saved}" aria-label="Save ${esc(p.name)} to wishlist">${icon.heart}</button>
       <button class="card-quick" data-quick="${p.slug}">Quick View</button>
     </div>
@@ -283,7 +289,7 @@ function shopList() {
 }
 function collectionPage() {
   return main(`${pageHead('The Collection', { copy: 'From rain-soaked earth and royal rose to golden amber and delicate florals, every creation takes a feeling and gives it a form through fragrance.', crumbs: [{ label: 'The Collection' }] })}
-  <section class="section-tight"><div class="wrap lookbook">${products.map((p, i) => `<article class="look"><a class="look-image" href="/product/${p.slug}" data-select="${p.slug}">${picture((p.gallery && p.gallery[1]) || cover(p), p.name, { sizes: '(max-width: 760px) 90vw, 560px', eager: i === 0 })}</a><div class="look-copy"><p class="kicker">${field(p, 'character')}</p><h2>${field(p, 'name')}</h2><p class="look-sub">${field(p, 'subtitle')}</p><p>${field(p, 'description')}</p><p class="card-price">${priceTag(p)}<span class="card-size">Extrait de Parfum, 50 ml</span></p><div class="look-actions"><button class="btn" data-add="${p.slug}">Add to Bag</button>${link('/product/' + p.slug, 'View Details', 'text-link')}</div></div></article>`).join('')}</div></section>`);
+  <section class="section-tight"><div class="wrap lookbook">${products.map((p, i) => `<article class="look"><a class="look-image" href="/product/${p.slug}" data-select="${p.slug}">${picture((p.gallery && p.gallery[1]) || cover(p), p.name, { sizes: '(max-width: 760px) 90vw, 560px', eager: i === 0 })}${offBadge(p)}</a><div class="look-copy"><p class="kicker">${field(p, 'character')}</p><h2>${field(p, 'name')}</h2><p class="look-sub">${field(p, 'subtitle')}</p><p>${field(p, 'description')}</p><p class="card-price">${priceTag(p)}<span class="card-size">Extrait de Parfum, 50 ml</span></p><div class="look-actions"><button class="btn" data-add="${p.slug}">Add to Bag</button>${link('/product/' + p.slug, 'View Details', 'text-link')}</div></div></article>`).join('')}</div></section>`);
 }
 const qtyControl = (value, attrs, name) => `<div class="qty" role="group" aria-label="Quantity${name ? ' of ' + esc(name) : ''}"><button ${attrs(-1)} aria-label="Decrease quantity"${value <= 1 && !name ? ' disabled' : ''}>${icon.minus}</button><output>${value}</output><button ${attrs(1)} aria-label="Increase quantity"${value >= MAX_QTY ? ' disabled' : ''}>${icon.plus}</button></div>`;
 
@@ -297,7 +303,7 @@ function productPage(p) {
   const notes = [['Top Notes', 'The opening impression', p.topNotes], ['Heart Notes', 'The character of the fragrance', p.heartNotes], ['Base Notes', 'The lasting foundation', p.baseNotes]].filter(n => n[2] && n[2].length);
   const faqs = productFAQs[p.slug] || [];
   return main(`<div class="wrap product">
-    <div class="gallery"><div class="gallery-view"><div class="gallery-track" data-gallery tabindex="0" aria-label="${esc(p.name)} images">${shots.map((s, i) => `<div>${picture(s, /the-(luxury-experience|five-vows)\./.test(s) || i < 3 ? alts[i] || p.name : `${p.name}, image ${i + 1}`, { sizes: '(max-width: 900px) 100vw, 600px', fit: '(max-width: 900px) 71vw, 440px', eager: i === 0, first: i === 0 })}</div>`).join('')}</div>${shots.length > 1 ? `<button class="round-btn gallery-prev" data-shot-step="-1" aria-label="Previous image">${icon.back}</button><button class="round-btn gallery-next" data-shot-step="1" aria-label="Next image">${icon.chevron}</button>` : ''}</div>
+    <div class="gallery"><div class="gallery-view"><div class="gallery-track" data-gallery tabindex="0" aria-label="${esc(p.name)} images">${shots.map((s, i) => `<div>${picture(s, /the-(luxury-experience|five-vows)\./.test(s) || i < 3 ? alts[i] || p.name : `${p.name}, image ${i + 1}`, { sizes: '(max-width: 900px) 100vw, 600px', fit: '(max-width: 900px) 71vw, 440px', eager: i === 0, first: i === 0 })}</div>`).join('')}</div>${offBadge(p)}${shots.length > 1 ? `<button class="round-btn gallery-prev" data-shot-step="-1" aria-label="Previous image">${icon.back}</button><button class="round-btn gallery-next" data-shot-step="1" aria-label="Next image">${icon.chevron}</button>` : ''}</div>
       ${shots.length > 1 ? `<div class="gallery-thumbs">${shots.map((s, i) => `<button data-shot="${i}" aria-label="Show image ${i + 1}" aria-current="${i === 0}">${picture(s, '', { sizes: '72px' })}</button>`).join('')}</div>` : ''}</div>
     <div class="buy">
       <nav class="crumbs" aria-label="Breadcrumb">${link('/', 'Home')}<i aria-hidden="true">/</i>${link('/shop', 'Shop')}<i aria-hidden="true">/</i><span aria-current="page">${esc(p.name)}</span></nav>
@@ -348,7 +354,7 @@ const bagLine = l => `<li class="line"><a class="line-image" href="/product/${l.
 function bagRecs(P) {
   const rest = products.filter(p => !p.soldOut && !P.lines.some(l => l.slug === p.slug));
   if (!rest.length) return '';
-  return `<section class="recs"><div class="recs-head"><h3>Complete Your Fragrance Ritual</h3><div class="recs-tools">${railArrows('recs')}${link('/shop', `View All${icon.arrow}`, 'recs-all')}</div></div><div class="rail rail-recs" data-rail="recs" tabindex="0" aria-label="Recommended fragrances">${rest.map(p => `<article class="rec"><a href="/product/${p.slug}" tabindex="-1" aria-hidden="true">${picture(cover(p), '', { sizes: '120px' })}</a><h4><a href="/product/${p.slug}">${esc(p.name)}</a></h4>${priceTag(p)}<button class="btn btn-line btn-small" data-add="${p.slug}" data-key="r${p.slug}" aria-label="Add ${esc(p.name)} to bag">Add to Bag</button></article>`).join('')}</div></section>`;
+  return `<section class="recs"><div class="recs-head"><h3>Complete Your Fragrance Ritual</h3><div class="recs-tools">${railArrows('recs')}${link('/shop', `View All${icon.arrow}`, 'recs-all')}</div></div><div class="rail rail-recs" data-rail="recs" tabindex="0" aria-label="Recommended fragrances">${rest.map(p => `<article class="rec"><a href="/product/${p.slug}" tabindex="-1" aria-hidden="true">${picture(cover(p), '', { sizes: '120px' })}</a>${offBadge(p)}<h4><a href="/product/${p.slug}">${esc(p.name)}</a></h4>${priceTag(p)}<button class="btn btn-line btn-small" data-add="${p.slug}" data-key="r${p.slug}" aria-label="Add ${esc(p.name)} to bag">Add to Bag</button></article>`).join('')}</div></section>`;
 }
 let couponOpen = false, couponBusy = false, couponError = '';
 const couponLabel = c => c.discount_type === 'percentage' ? `${c.discount_amount}% off` : `${rupees(c.discount_amount)} off`;
@@ -628,7 +634,7 @@ function trapFocus(e, el) {
 }
 function quickView(slug) {
   const p = bySlug(slug);
-  $('#quick').innerHTML = `<button class="icon-btn" data-close aria-label="Close">${icon.close}</button><div class="quick-image">${picture(cover(p), p.name, { sizes: '(max-width: 700px) 60vw, 360px', eager: true })}</div><div class="quick-copy"><p class="kicker">${esc(p.character)}</p><h2>${esc(p.name)}</h2><p class="buy-price">${priceTag(p)}<span>50 ml, all taxes included</span></p><p>${esc(p.description)}</p>${addButton(p)}${link('/product/' + slug, 'View Full Details', 'text-link')}</div>`;
+  $('#quick').innerHTML = `<button class="icon-btn" data-close aria-label="Close">${icon.close}</button><div class="quick-image">${picture(cover(p), p.name, { sizes: '(max-width: 700px) 60vw, 360px', eager: true })}${offBadge(p)}</div><div class="quick-copy"><p class="kicker">${esc(p.character)}</p><h2>${esc(p.name)}</h2><p class="buy-price">${priceTag(p)}<span>50 ml, all taxes included</span></p><p>${esc(p.description)}</p>${addButton(p)}${link('/product/' + slug, 'View Full Details', 'text-link')}</div>`;
   openLayer('quick');
 }
 let toastTimer;
@@ -835,7 +841,7 @@ function applyCatalogue(rows) {
   rows.forEach(r => {
     let image = r.image || '';
     if (image.startsWith('/products/')) image = image.replace(/\.png$/, '.webp');
-    const next = { slug: r.slug, name: r.name, notes: r.notes || '', subtitle: r.subtitle || '', description: r.description || '', mood: r.mood || '', character: r.character || '', gender: r.gender || '', image, paise: r.price, price: r.price / 100, soldOut: r.in_stock === 0 };
+    const next = { slug: r.slug, name: r.name, notes: r.notes || '', subtitle: r.subtitle || '', description: r.description || '', mood: r.mood || '', character: r.character || '', gender: r.gender || '', image, paise: r.price, price: r.price / 100, wasPaise: r.original_price || 0, soldOut: r.in_stock === 0 };
     if (r.gallery && r.gallery.length) next.gallery = r.gallery;
     const cur = bySlug(r.slug);
     if (cur) Object.assign(cur, next); else products.push(next);
@@ -846,7 +852,8 @@ function applyCatalogue(rows) {
   return before !== look();
 }
 function paintCatalogue() {
-  $$('[data-price]').forEach(el => { const p = bySlug(el.dataset.price); if (p) el.innerHTML = priceText(p); });
+  $$('[data-price]').forEach(el => { const p = bySlug(el.dataset.price); if (p) el.innerHTML = priceAndWas(p); });
+  $$('[data-off]').forEach(el => { const p = bySlug(el.dataset.off); if (p) el.textContent = offText(p); });
   $$('[data-field]').forEach(el => { const [slug, key] = el.dataset.field.split('.'), p = bySlug(slug); if (p && el.textContent !== p[key]) el.textContent = p[key]; });
 }
 // Everything the page needs, in one request. On the bag and checkout pages, and after a price was refused, it comes

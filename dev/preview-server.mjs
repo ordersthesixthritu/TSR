@@ -19,8 +19,8 @@ const types = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=
 function api(url, res) {
   const send = (body, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
   const p = url.pathname.replace('/api/public/', '');
-  if (p === 'store') return send({ products: fx.products.map(x => ({ ...x, price: live ? 149900 : 119900 })), offers: live ? [] : fx.offers, coupons: fx.publicCoupons, reviews: [], pages: [], popup: null });
-  if (p === 'products') return send(fx.products.map(x => ({ ...x, price: live ? 149900 : 119900 })));
+  if (p === 'store') return send({ products: fx.products.map(x => ({ ...x, price: live ? 149900 : 119900, original_price: live ? null : 149900 })), offers: live ? [] : fx.offers, coupons: fx.publicCoupons, reviews: [], pages: [], popup: null });
+  if (p === 'products') return send(fx.products.map(x => ({ ...x, price: live ? 149900 : 119900, original_price: live ? null : 149900 })));
   if (p === 'offers/active') return send(live ? [] : fx.offers);
   if (p === 'coupons/public') return send(fx.publicCoupons);
   if (p === 'coupons/validate') return send(fx.coupons[(url.searchParams.get('code') || '').toUpperCase()] || { valid: false });
@@ -35,7 +35,7 @@ http.createServer((req, res) => {
   if (url.pathname.startsWith('/api/')) return api(url, res);
   const redirects = { '/build-your-set': '/shop', '/refund': '/returns' };
   if (redirects[url.pathname]) { res.writeHead(307, { Location: redirects[url.pathname] }); return res.end(); }
-  const catalogue = fx.products.map(x => ({ in_stock: 1, ...x, gallery: x.gallery || [x.image], price: live ? 149900 : 119900 }));
+  const catalogue = fx.products.map(x => ({ in_stock: 1, ...x, gallery: x.gallery || [x.image], price: live ? 149900 : 119900, original_price: live ? null : 149900 }));
   const product = /^\/product\/([^/]+)\/?$/.exec(url.pathname);
   if (product) { const { status, html } = productPage(product[1], catalogue); res.writeHead(status, { 'Content-Type': types['.html'], 'Cache-Control': 'no-store' }); return res.end(html); }
   if (url.pathname === '/sitemap.xml') { res.writeHead(200, { 'Content-Type': types['.xml'] }); return res.end(sitemap(catalogue)); }

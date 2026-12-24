@@ -130,6 +130,10 @@ img.shot.shot.shot { aspect-ratio: 1 / 1.08; object-fit: cover; object-position:
 .field-row-3 { grid-template-columns: .8fr 1fr 1.2fr; }
 
 .price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.price del { margin-left: .3em; font-size: .875em; font-weight: 400; color: var(--muted); text-decoration-thickness: 1px; }
+/* Discount: a small champagne tab in the picture's top left corner. Empty (no former price) = not there. */
+.off { position: absolute; top: 0; left: 0; z-index: 1; padding: 4px 9px; border-radius: var(--r) 0 var(--r) 0; background: #ecd8b0; color: var(--brown); font: 600 .6875rem/1.2 var(--sans); letter-spacing: .06em; white-space: nowrap; pointer-events: none; }
+.off:empty { display: none; }
 .price-wait { display: inline-block; width: 3.6em; height: .8em; border-radius: 3px; background: var(--line); animation: wait 1.2s ease-in-out infinite alternate; }
 .price-off { font-size: var(--t-label); color: var(--muted); font-weight: 400; }
 @keyframes wait { to { opacity: .45; } }
@@ -146,6 +150,8 @@ img.shot.shot.shot { aspect-ratio: 1 / 1.08; object-fit: cover; object-position:
 .nav a { position: relative; padding-block: 10px; font-size: .875rem; font-weight: 500; white-space: nowrap; transition: color .2s; }
 .nav a::after { content: ""; position: absolute; inset: auto 0 5px; height: 1px; background: var(--gold); transform: scaleX(0); transform-origin: left; transition: transform .3s var(--ease); }
 .nav a[aria-current]::after { transform: none; }
+/* The gold logo is pale on ivory: a hair-thin warm shadow lifts it. The footer is maroon and needs none. */
+.brand img, .menu-head img, .bag-logo, .welcome-copy > img, .intro img { filter: drop-shadow(0 .4px .4px rgb(74 45 20 / .6)); }
 .brand img { width: 174px; }
 .bag-count { position: absolute; top: 4px; right: 1px; min-width: 18px; height: 18px; padding-inline: 5px; border-radius: 9px; background: var(--gold-deep); color: #fff; font-size: .6875rem; line-height: 18px; font-weight: 600; text-align: center; }
 .only-small { display: none; }
@@ -185,6 +191,7 @@ img.shot.shot.shot { aspect-ratio: 1 / 1.08; object-fit: cover; object-position:
 .card-media { position: relative; aspect-ratio: 1 / 1.08; background: var(--white); border-radius: var(--r); overflow: hidden; }
 .card-media > a { display: block; height: 100%; }
 .card-media img { width: 100%; height: 100%; object-fit: contain; }
+:is(.card-media, .gallery-track, .quick-image) img.shot.shot.shot { object-position: 50% 38%; } /* leaves the corner free for the discount */
 .card-alt { position: absolute; inset: 0; background: var(--white); opacity: 0; transition: opacity .5s; }
 .card-wish { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 44px; height: 44px; color: var(--muted); }
 .card-wish svg { width: 20px; height: 20px; }
@@ -283,7 +290,7 @@ img.shot.shot.shot { aspect-ratio: 1 / 1.08; object-fit: cover; object-position:
 .look { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 80px); align-items: center; }
 .look:nth-child(even) .look-image { order: 2; }
 .look:nth-child(even) .look-copy { justify-self: end; }
-.look-image { background: var(--white); border-radius: var(--r); overflow: hidden; }
+.look-image { position: relative; background: var(--white); border-radius: var(--r); overflow: hidden; }
 .look-image img { width: 78%; margin-inline: auto; object-fit: contain; }
 .look-copy { display: grid; gap: 10px; max-width: 440px; }
 .look-sub { font: italic 500 1.25rem/1.3 var(--serif); color: var(--gold-deep); }
@@ -376,7 +383,7 @@ img.shot.shot.shot { aspect-ratio: 1 / 1.08; object-fit: cover; object-position:
 
 .quick.open { display: grid; }
 .quick { grid-template-columns: 1fr 1.1fr; align-items: center; }
-.quick-image { background: var(--white); height: 100%; display: grid; align-items: center; }
+.quick-image { position: relative; background: var(--white); height: 100%; display: grid; align-items: center; }
 .quick-copy { display: grid; gap: 12px; justify-items: start; padding: 48px 32px 32px; }
 .quick-copy .btn { width: 100%; }
 
@@ -467,10 +474,12 @@ img.shot.shot.shot { aspect-ratio: 1 / 1.08; object-fit: cover; object-position:
 .recs .round-btn { width: 28px; height: 28px; }
 .recs .round-btn svg { width: 12px; height: 12px; }
 .rail-recs { gap: 8px; }
-.rec { width: calc((100% - 16px) / 3); min-width: 128px; display: grid; justify-items: center; padding: 6px 8px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fefcf8; text-align: center; }
+.rec { position: relative; width: calc((100% - 16px) / 3); min-width: 128px; display: grid; justify-items: center; padding: 6px 8px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fefcf8; text-align: center; }
 .rec img { width: 66px; object-fit: contain; mix-blend-mode: multiply; }
 .rec h4 { font: 700 .9688rem/1.25 var(--serif); white-space: nowrap; }
 .rec .price { font-size: .8438rem; font-weight: 500; }
+.rec .off { padding: 1px 6px; border-radius: 7px 0 var(--r) 0; font-size: .5625rem; letter-spacing: .03em; }
+.rec img.shot.shot.shot { object-position: 50% 36%; }
 .rec .btn { width: 100%; min-height: 34px; margin-top: 5px; padding: 4px; border-color: #d9c39b; font-size: .6875rem; letter-spacing: .08em; text-transform: uppercase; }
 
 .coupon { margin-top: 14px; border: 1px solid var(--line); border-radius: 8px; background: #fefcf8; }
@@ -693,6 +702,7 @@ tbody th { font: 600 1.125rem/1.3 var(--serif); }
   .card-price { margin-top: 5px; font-size: .9375rem; }
   .card-add { min-height: 44px; padding-inline: 10px; font-size: .875rem; }
   .card-wish { top: 0; right: 0; }
+  .off { padding: 3px 7px; font-size: .625rem; letter-spacing: .04em; }
 
   .feature { min-height: 0; grid-template-rows: auto auto; }
   .feature > img { position: static; aspect-ratio: 1.25; }

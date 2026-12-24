@@ -14,7 +14,7 @@ async function show(title) {
 }
 
 const name = process.argv[2];
-if (!['approved-pricing', 'any-bottles'].includes(name)) throw new Error('Name the file: approved-pricing or any-bottles');
+if (!['approved-pricing', 'any-bottles', 'original-price'].includes(name)) throw new Error('Name the file: approved-pricing, any-bottles or original-price');
 await show('Current');
 if (process.argv.includes('--confirm')) {
   await db.runTransaction(splitSql(fs.readFileSync(new URL(`./${name}.sql`, import.meta.url), 'utf8')));

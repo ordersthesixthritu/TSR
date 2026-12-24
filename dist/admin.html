@@ -375,6 +375,8 @@ async function viewOrder(id){
 }
 
 /* ---------- Products ---------- */
+// The same rule as the shop: shown only while the original price is higher; rounded down.
+const discount=p=>p.original_price>p.price&&p.price>0?Math.floor((1-p.price/p.original_price)*100):0;
 const priceRange=rows=>{const p=rows.map(r=>r.price);if(!p.length)return'No products shown';const low=Math.min(...p),high=Math.max(...p);return low===high?`${money(low)} each`:`${money(low)} to ${money(high)}`};
 // The same sum the server does: what the dearest allowed set costs when bought singly.
 function comboSaving(o,products){
@@ -397,6 +399,7 @@ async function pricesModal(rows){
     if(!changes().length)return'<p>Type the new prices. What they change is shown here before you save.</p>';
     if(next.some(p=>p.price<100))return'<p class="warn">Every product needs a price of at least ₹1.</p>';
     out.push(`Customers will pay ${esc(priceRange(shown))}.`);
+    const offs=[...new Set(shown.map(discount))];if(offs.some(Boolean))out.push(`Discount shown: ${offs.sort((a,b)=>a-b).map(n=>n?n+'% OFF':'none').join(', ')}.`);
     combos.forEach(o=>{const st=stateOf(o,'ends_at'),s=comboSaving(o,next);out.push(`${esc(shopName(o))} (${st==='Live'?'live':'not live'}), ${o.pick_count} for ${money(o.combo_price)}: ${s&&s.save>0?esc(savingText(o,next).toLowerCase()):'<span class="warn">no saving, so customers will not get it</span>'}.`)});
     coupons.filter(c=>stateOf(c,'expires_at')==='Live'&&c.min_cart>0).forEach(c=>{if(c.min_cart>low)out.push(`<span class="warn">Coupon ${esc(c.code)} needs an order of ${money(c.min_cart)}, so one bottle at ${money(low)} will not qualify.</span>`)});
     return`<ul>${out.map(x=>`<li>${x}</li>`).join('')}</ul><p>The shop, bag, checkout and Google feed follow at once; page descriptions for search within about five minutes.</p>`;
@@ -416,9 +419,11 @@ async function pricesModal(rows){
 async function productsPage(el){
   const [rows,cats]=await Promise.all([api('/admin/products'),api('/admin/categories')]);
   const cat=Object.fromEntries(cats.map(c=>[c.id,c.name]));
-  el.innerHTML=topbar(`Products (${rows.length})`,'<button class="btn btn-outline" data-prices>Change prices</button><button class="btn btn-primary" data-new>+ New product</button>')+finder(rows,'products')+table(['','Name','Category','Price','Stock','Shown on site',''],rows.map(p=>`<tr><td><img class="thumb" src="${esc(imageUrl(p.gallery[0]))}" alt="" loading="lazy"/></td><td><strong>${esc(p.name)}</strong><br><small>${esc(p.subtitle)}</small></td><td>${esc(cat[p.category_id]||'—')}</td><td>${money(p.price)}</td><td>${p.in_stock?badge('In stock','green'):badge('Sold out','red')}</td><td>${p.active?badge('Shown','green'):badge('Hidden')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${p.id}">Edit</button>${p.active?`<a class="btn btn-sm btn-outline view" href="/product/${esc(p.slug)}" target="_blank" rel="noopener">View</a>`:''}<button class="btn btn-sm btn-outline" data-stock="${p.id}">${p.in_stock?'Mark sold out':'Mark in stock'}</button><button class="btn btn-sm btn-danger" data-del="${p.id}">Delete</button></td></tr>`),'No products yet.');
+  el.innerHTML=topbar(`Products (${rows.length})`,'<button class="btn btn-outline" data-prices>Change prices</button><button class="btn btn-primary" data-new>+ New product</button>')+finder(rows,'products')+table(['','Name','Category','Price','Stock','Shown on site',''],rows.map(p=>`<tr><td><img class="thumb" src="${esc(imageUrl(p.gallery[0]))}" alt="" loading="lazy"/></td><td><strong>${esc(p.name)}</strong><br><small>${esc(p.subtitle)}</small></td><td>${esc(cat[p.category_id]||'—')}</td><td>${money(p.price)}${p.original_price>p.price?`<br><small><s>${money(p.original_price)}</s> ${discount(p)}% off</small>`:''}</td><td>${p.in_stock?badge('In stock','green'):badge('Sold out','red')}</td><td>${p.active?badge('Shown','green'):badge('Hidden')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${p.id}">Edit</button>${p.active?`<a class="btn btn-sm btn-outline view" href="/product/${esc(p.slug)}" target="_blank" rel="noopener">View</a>`:''}<button class="btn btn-sm btn-outline" data-stock="${p.id}">${p.in_stock?'Mark sold out':'Mark in stock'}</button><button class="btn btn-sm btn-danger" data-del="${p.id}">Delete</button></td></tr>`),'No products yet.');
   const fields=isNew=>[
-    {k:'name',label:'Name',half:1,req:1},{k:'price',label:'Price (₹, GST included)',type:'rupees',half:1,req:1},
+    {k:'name',label:'Name',half:1,req:1},{k:'price',label:'Selling price (₹, GST included)',type:'rupees',half:1,req:1},
+    {k:'original_price',label:'Original price / MRP (₹)',type:'rupees',half:1,hint:'Leave empty for no discount. Use only a price this product was really sold at.'},
+    {k:'discount_info',type:'info',text:v=>!v.original_price?'':v.original_price>v.price?`Customers see <s>${money(v.original_price)}</s> <strong>${money(v.price)}</strong> and the badge <strong>${discount(v)}% OFF</strong>. They pay ${money(v.price)}.`:'The original price is not higher than the selling price, so customers will not see it.'},
     {k:'slug',label:'Web address',hint:isNew?'Small letters, numbers and hyphens, for example dark-monsoon. It cannot be changed later.':'thesixthritu.in/product/… (fixed, because orders and Google links use it)',locked:!isNew},
     {k:'active',label:'Show on website',type:'select',options:yesNo,half:1},{k:'in_stock',label:'In stock',type:'select',options:yesNo,half:1},
     {k:'gallery',label:'Images',type:'images',hint:'The first image is the main one. Portrait images (3:4) look best.'},
