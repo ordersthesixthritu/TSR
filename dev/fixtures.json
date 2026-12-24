@@ -101,7 +101,7 @@
     "crystal-bloom",
     "flora-silk"
    ],
-   "allow_duplicates": 0,
+   "allow_duplicates": 1,
    "starts_at": null,
    "ends_at": null
   },
@@ -120,7 +120,7 @@
     "crystal-bloom",
     "flora-silk"
    ],
-   "allow_duplicates": 0,
+   "allow_duplicates": 1,
    "starts_at": null,
    "ends_at": null
   }

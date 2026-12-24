@@ -1,7 +1,8 @@
 // The only place an order is priced. Imported by the server, and copied verbatim into dist/app.js by
 // dev/build.mjs so the bag shows the same figure. All amounts are whole paise.
 
-// Fragrances that can fill a combo, dearest first. Duplicates count only when the offer allows them.
+// Bottles that can fill a combo, dearest first. When the offer allows it (Signature Duo and Trio do), every
+// bottle counts, whether the fragrances are the same or different.
 export function comboPool(offer, lines) {
   const ok = offer.eligible_products || [];
   return lines
@@ -34,7 +35,8 @@ export function priceOrder({ lines, offers = [], coupon = null }) {
     if (set.length < offer.pick_count) return null;
     const slugs = set.map(l => l.slug), full = set.reduce((n, l) => n + l.unit, 0), saving = full - offer.combo_price;
     if (saving <= 0) return null;
-    const outside = lines.filter(l => !slugs.includes(l.slug));
+    // Bottles left over. A coupon may only work on these. Offers that need different fragrances leave out the whole line.
+    const outside = lines.map(l => ({ ...l, qty: offer.allow_duplicates ? l.qty - slugs.filter(s => s === l.slug).length : slugs.includes(l.slug) ? 0 : l.qty })).filter(l => l.qty > 0);
     return { offer, slugs, full, saving, couponSaving: coupon && coupon.comboMode === 'never' ? 0 : couponOn(outside) };
   }).filter(Boolean).sort((a, b) => b.saving - a.saving || a.offer.id - b.offer.id);
   const worth = x => x.saving + x.couponSaving;

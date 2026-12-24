@@ -396,15 +396,17 @@ img.shot.shot.shot { aspect-ratio: 1 / 1.08; object-fit: cover; object-position:
 .consent [aria-invalid="true"] { outline: 2px solid var(--red); }
 .welcome .gift-code { font: 600 1.75rem/1 var(--sans); letter-spacing: .06em; padding: 16px; border: 1px dashed var(--gold); border-radius: var(--r); text-align: center; background: var(--gold-soft); }
 
-.intro { position: fixed; inset: 0; z-index: 150; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--ivory); transition: opacity .55s; }
+.intro { position: fixed; inset: 0; z-index: 150; display: grid; place-content: center; justify-items: center; gap: 18px; background: var(--ivory); transition: opacity .45s; }
 .intro.leave { opacity: 0; }
 .intro img { width: min(260px, 62vw); opacity: 0; }
-.intro i { width: 120px; height: 1px; background: var(--gold); transform-origin: left; transform: scaleX(0); }
+/* The line runs on a faint track exactly as wide as the logo, so its end is plain to see. */
+.intro i { width: min(260px, 62vw); height: 1px; background: rgba(162, 125, 78, .22); opacity: 0; }
+.intro b { display: block; height: 100%; background: var(--gold); transform-origin: left; transform: scaleX(0); }
 .intro.go img { opacity: 1; animation: intro-in .8s var(--ease); }
-.intro.go i { transform: none; animation: intro-line 1.3s ease-in-out; }
-.intro span { font: italic 500 1.125rem var(--serif); color: var(--muted); }
+.intro.go i { opacity: 1; }
+.intro span { font: italic 500 1.125rem var(--serif); color: var(--muted); opacity: 0; }
+.intro.go span { opacity: 1; animation: intro-in .8s var(--ease); }
 @keyframes intro-in { from { opacity: 0; } }
-@keyframes intro-line { from { transform: scaleX(0); } }
 
 /* ---------- Shopping bag (matches the approved reference) ---------- */
 .bag { background: linear-gradient(180deg, #fdfaf5, #fbf7f0); }

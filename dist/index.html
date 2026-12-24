@@ -25,7 +25,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
     <noscript><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" /></noscript>
     <link rel="preload" as="fetch" href="/api/public/store" crossorigin />
-    <link rel="stylesheet" href="/ritu.css?v=56" />
+    <link rel="stylesheet" href="/ritu.css?v=61" />
   </head>
   <body data-route="/">
     <script>
@@ -36,25 +36,37 @@
           sessionStorage.setItem('tsr-loader', '1');
           if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
         } catch (e) { return; }
-        var el = d.createElement('div'), left;
+        var el = d.createElement('div');
         el.className = 'intro'; el.setAttribute('aria-hidden', 'true');
-        el.innerHTML = '<img src="/logo.webp" srcset="/media/logo-433.webp 433w, /logo.webp 866w" sizes="260px" alt="" width="866" height="272"/><i></i><span>The Season of Luxury</span>';
+        el.innerHTML = '<img src="/logo.webp" srcset="/media/logo-433.webp 433w, /logo.webp 866w" sizes="260px" alt="" width="866" height="272" fetchpriority="high"/><i><b></b></i><span>The Season of Luxury</span>';
         d.body.prepend(el);
         window.tsrIntro = new Promise(function (done) {
-          var logo = el.firstChild, line = el.children[1];
-          function go() { el.classList.add('go'); }
-          function leave() {
-            if (left) return;
-            left = true; go(); line.style.animation = 'none'; el.classList.add('leave');
-            setTimeout(function () { el.remove(); done(); }, 550);
+          var logo = el.firstChild, line = el.querySelector('b'), ended;
+          function ready() { return d.querySelector('#app[data-ready]'); }
+          /* Drawn frame by frame with a limited step: when the browser is busy building the page the line pauses, it never skips ahead. */
+          var spent = 0, last, first;
+          function draw(now) {
+            if (ended) return;
+            first = first || now;
+            spent += Math.min(now - (last || now), 34) * (now - first > 2600 ? 3 : 1); last = now;
+            var p = Math.min(spent / 1200, 1);
+            line.style.transform = 'scaleX(' + (p < .5 ? 2 * p * p : 1 - 2 * (1 - p) * (1 - p)) + ')';
+            if (p < 1) requestAnimationFrame(draw);
+            else (function wait(tries) { ready() || !tries ? finish() : setTimeout(wait, 50, tries - 1); })(30);
           }
-          logo.onload = logo.onerror = go; if (logo.complete) go();
-          setTimeout(go, 700); /* a slow logo does not hold the line back */
-          line.addEventListener('animationend', function () {
-            var end = Date.now();
-            (function ready() { d.querySelector('#app[data-ready]') || Date.now() - end > 1500 ? setTimeout(leave, 100) : setTimeout(ready, 50); })();
-          });
-          setTimeout(leave, 5000); /* never stay longer, whatever happens */
+          (function begin(tries) {
+            if (!(logo.complete && (ready() || tries < 28)) && tries) return setTimeout(begin, 25, tries - 1); /* the logo gets 1.4 seconds, the page 0.7 */
+            el.classList.add('go'); requestAnimationFrame(draw);
+          })(56);
+          function finish() {
+            if (ended) return;
+            ended = true; el.classList.add('go'); line.style.transform = 'none';
+            /* Two frames make sure the complete line is on screen; then it rests for 200 ms before the fade. */
+            var shown, show = function () { if (!shown) { shown = true; setTimeout(leave, 200); } };
+            requestAnimationFrame(function () { requestAnimationFrame(show); }); setTimeout(show, 600);
+          }
+          function leave() { el.classList.add('leave'); setTimeout(function () { el.remove(); done(); }, 450); }
+          setTimeout(finish, 5000); /* for a page opened in a hidden tab, where nothing is drawn: never stay longer than this */
         });
       })(document);
     </script>
@@ -138,8 +150,8 @@
       </nav>
       <p>Inclusive of all applicable taxes. Free shipping across India.</p>
     </footer></div>
-    <script src="/content.js?v=56" defer></script>
-    <script src="/seo.js?v=56" defer></script>
-    <script src="/app.js?v=56" defer></script>
+    <script src="/content.js?v=61" defer></script>
+    <script src="/seo.js?v=61" defer></script>
+    <script src="/app.js?v=61" defer></script>
   </body>
 </html>

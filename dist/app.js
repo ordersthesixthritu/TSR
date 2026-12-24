@@ -84,7 +84,8 @@ const offerName = o => /^pick any \d+$/i.test(o.title || '') ? ({ 2: 'Signature 
 // The only place an order is priced. Imported by the server, and copied verbatim into dist/app.js by
 // dev/build.mjs so the bag shows the same figure. All amounts are whole paise.
 
-// Fragrances that can fill a combo, dearest first. Duplicates count only when the offer allows them.
+// Bottles that can fill a combo, dearest first. When the offer allows it (Signature Duo and Trio do), every
+// bottle counts, whether the fragrances are the same or different.
 function comboPool(offer, lines) {
   const ok = offer.eligible_products || [];
   return lines
@@ -117,7 +118,8 @@ function priceOrder({ lines, offers = [], coupon = null }) {
     if (set.length < offer.pick_count) return null;
     const slugs = set.map(l => l.slug), full = set.reduce((n, l) => n + l.unit, 0), saving = full - offer.combo_price;
     if (saving <= 0) return null;
-    const outside = lines.filter(l => !slugs.includes(l.slug));
+    // Bottles left over. A coupon may only work on these. Offers that need different fragrances leave out the whole line.
+    const outside = lines.map(l => ({ ...l, qty: offer.allow_duplicates ? l.qty - slugs.filter(s => s === l.slug).length : slugs.includes(l.slug) ? 0 : l.qty })).filter(l => l.qty > 0);
     return { offer, slugs, full, saving, couponSaving: coupon && coupon.comboMode === 'never' ? 0 : couponOn(outside) };
   }).filter(Boolean).sort((a, b) => b.saving - a.saving || a.offer.id - b.offer.id);
   const worth = x => x.saving + x.couponSaving;
@@ -332,12 +334,12 @@ function bagStages(P) {
 function bagBanner(P) {
   if (pricingState !== 'ready' || !P.lines.length) return '';
   const box = (title, text, pill = '', cls = '') => `<div class="offer ${cls}" role="status">${icon.spark}<div><strong>${title}</strong><p>${text}</p></div>${pill ? `<span class="offer-pill">${pill}</span>` : ''}</div>`;
-  if (P.offer) return box(`${esc(offerName(P.offer))} Applied`, `${P.slugs.length} fragrances at ${rupees(P.offer.combo_price)} instead of ${rupees(P.full)}`, `You Save ${rupees(P.saving)}`);
+  if (P.offer) return box(`${esc(offerName(P.offer))} Applied`, `${P.slugs.length} perfumes at ${rupees(P.offer.combo_price)} instead of ${rupees(P.full)}`, `You Save ${rupees(P.saving)}`);
   if (P.bestCombo && P.couponSaving) return box(`${esc(coupon)} gives you the better price`, `It saves more than ${esc(offerName(P.bestCombo.offer))} on this bag`, `You Save ${rupees(P.couponSaving)}`);
   const next = comboOffers().find(o => comboPool(o, P.lines).length < o.pick_count);
   if (!next) return '';
   const need = next.pick_count - comboPool(next, P.lines).length;
-  return box(`Add ${need} more to unlock ${esc(offerName(next))}`, `Any ${next.pick_count} ${next.allow_duplicates ? '' : 'different '}fragrances for ${rupees(next.combo_price)}`, '', 'offer-next');
+  return box(`Add ${need} more to unlock ${esc(offerName(next))}`, `Any ${next.pick_count} ${next.allow_duplicates ? '' : 'different '}perfumes for ${rupees(next.combo_price)}`, '', 'offer-next');
 }
 const bagLine = l => `<li class="line"><a class="line-image" href="/product/${l.slug}" tabindex="-1" aria-hidden="true">${picture(cover(l.product), '', { sizes: '96px', eager: true })}</a>
   <div class="line-info"><h3><a href="/product/${l.slug}">${esc(l.product.name)}</a></h3><p>Extrait de Parfum <span aria-hidden="true">•</span> 50 ML</p>${qtyControl(l.qty, d => `data-qty="${l.slug}" data-step="${d}" data-key="q${d}${l.slug}"`, l.product.name)}</div>
@@ -865,7 +867,7 @@ async function sync(fresh = liveOnly) {
     const known = cart.filter(i => bySlug(i.slug) && !bySlug(i.slug).soldOut).map(i => ({ slug: i.slug, qty: Math.min(MAX_QTY, i.qty) }));
     if (JSON.stringify(known) !== JSON.stringify(cart)) { cart = known; persist(); }
   } catch { pricingState = 'error'; }
-  if (repaint || (pricingState === 'error' && route.startsWith('/product/') && !bySlug(route.split('/').pop()))) paintMain(); else paintCatalogue();
+  if (repaint || (route.startsWith('/product/') && !bySlug(route.split('/').pop()))) paintMain(); else paintCatalogue();
   const { reviews: revs, pages, popup, coupons } = extras;
   publicCoupons = coupons || []; cmsPopup = popup;
   let copyChanged = false;

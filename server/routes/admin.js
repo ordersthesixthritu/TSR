@@ -603,7 +603,7 @@ router.get('/offers', authenticate, route('Could not fetch offers', async (_req,
   res.json((await db.prepare("SELECT * FROM offers WHERE type = 'combo' ORDER BY pick_count, id").all()).map(o => ({ ...o, eligible_products: list(o.eligible_products) })));
 }));
 router.post('/offers', editors, route('Could not create offer', async (req, res) => {
-  const values = read(offerRules, { title: '', pick_count: 0, combo_price: 0, eligible_products: [], allow_duplicates: 0, active: 0, ...req.body });
+  const values = read(offerRules, { title: '', pick_count: 0, combo_price: 0, eligible_products: [], allow_duplicates: 1, active: 0, ...req.body });
   const note = await checkOffer(values);
   res.status(201).json({ ...await insert('offers', { type: 'combo', ...values }), note });
 }));
