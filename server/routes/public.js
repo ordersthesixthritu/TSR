@@ -1,40 +1,125 @@
 import { Router } from 'express';
 import db from '../db/index.js';
+import { activeOffers, usableCoupon, list } from '../lib/catalogue.js';
 
 const router = Router();
 
-router.post('/leads', async (req, res) => {
-  const { name, phone, dob, source, consent } = req.body;
-  if (!name || !phone) return res.status(400).json({ error: 'Name and phone required' });
-  if (!/^\d{10}$/.test(phone)) return res.status(400).json({ error: 'Invalid phone number' });
-  if (!consent) return res.status(400).json({ error: 'Consent required' });
+/* ---- Forms. Each answers { ok: true } only after the record is stored. ---- */
+class FormError extends Error {}
+const EMAIL = /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']{2,}$/;
 
+function text(value, label, { min = 1, max, optional = false } = {}) {
+  const v = typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b-\u001f]/g, '').trim() : '';
+  if (!v && optional) return '';
+  if (v.length < min) throw new FormError(min > 1 && v ? `${label} is too short.` : `${label} is required.`);
+  if (v.length > max) throw new FormError(`${label} is too long (${max} characters maximum).`);
+  return v;
+}
+function email(value) {
+  const v = text(value, 'Email', { max: 200 }).toLowerCase();
+  if (!EMAIL.test(v)) throw new FormError('Please enter a valid email address.');
+  return v;
+}
+const form = save => async (req, res) => {
   try {
-    const existing = await db.prepare('SELECT id FROM leads WHERE phone = ?').get(phone.trim());
-    if (existing) return res.json({ ok: true, duplicate: true });
-
-    await db.prepare(
-      'INSERT INTO leads (name, phone, dob, source) VALUES (?, ?, ?, ?)'
-    ).run(name.trim(), phone.trim(), dob || '', source || 'popup');
-
-    res.status(201).json({ ok: true });
-  } catch {
-    res.status(500).json({ error: 'Could not save lead' });
+    const body = req.body || {};
+    // `website` is hidden from people; only bots fill it in.
+    if (body.website) return res.status(400).json({ error: 'We could not send this. Please email us instead.' });
+    const status = await save(body);
+    res.status(status || 201).json({ ok: true });
+  } catch (err) {
+    if (err instanceof FormError) return res.status(400).json({ error: err.message });
+    console.error(`form ${req.path} error:`, err.message);
+    res.status(500).json({ error: 'Could not save' });
   }
-});
+};
+
+router.post('/newsletter', form(async b => {
+  await db.prepare(
+    `INSERT INTO newsletter_subscribers (email) VALUES (?)
+     ON CONFLICT (email) DO UPDATE SET status = 'subscribed', updated_at = NOW() RETURNING id`
+  ).get(email(b.email));
+}));
+
+router.post('/contact', form(async b => {
+  const from = email(b.email);
+  const row = [text(b.name, 'Name', { min: 2, max: 120 }), from, text(b.phone, 'Phone', { max: 20, optional: true }), text(b.subject, 'Subject', { max: 200 }), text(b.message, 'Message', { min: 5, max: 5000 })];
+  const recent = await db.prepare("SELECT COUNT(*)::int AS n FROM contact_messages WHERE email = ? AND created_at > NOW() - INTERVAL '1 hour'").get(from);
+  if (recent.n >= 5) throw new FormError('We already have your messages and will reply soon.');
+  await db.prepare('INSERT INTO contact_messages (name, email, phone, subject, message) VALUES (?, ?, ?, ?, ?) RETURNING id').get(...row);
+}));
+
+// Reviews wait for approval. "Verified" is set here and nowhere else: only when the order number belongs to a
+// paid or delivered order that contains this fragrance and has not already verified a review of it.
+router.post('/reviews', form(async b => {
+  const slug = text(b.product, 'Product', { max: 80 }), name = text(b.name, 'Name', { min: 2, max: 80 }), words = text(b.text, 'Your review', { min: 5, max: 2000 });
+  const orderNumber = text(b.order, 'Order number', { max: 40, optional: true }).toUpperCase();
+  if (!Number.isInteger(b.rating) || b.rating < 1 || b.rating > 5) throw new FormError('Please choose a star rating.');
+  if (!await db.prepare('SELECT id FROM products WHERE slug = ? AND active = 1').get(slug)) throw new FormError('This fragrance is not available.');
+  if (await db.prepare('SELECT id FROM reviews WHERE product_slug = ? AND text = ?').get(slug, words)) throw new FormError('We have already received this review.');
+  let verified = 0;
+  if (orderNumber) {
+    const order = await db.prepare("SELECT items FROM orders WHERE order_number = ? AND (payment_status = 'paid' OR status = 'delivered')").get(orderNumber);
+    const used = await db.prepare('SELECT id FROM reviews WHERE order_number = ? AND product_slug = ? AND verified_purchase = 1').get(orderNumber, slug);
+    if (order && !used && list(order.items).some(i => i.slug === slug)) verified = 1;
+  }
+  await db.prepare('INSERT INTO reviews (product_slug, customer_name, rating, text, order_number, verified_purchase, approved) VALUES (?, ?, ?, ?, ?, ?, 0) RETURNING id')
+    .get(slug, name, b.rating, words, orderNumber, verified);
+}));
+
+router.post('/leads', form(async b => {
+  const phone = text(b.phone, 'Mobile number', { max: 15 });
+  if (!/^\d{10}$/.test(phone)) throw new FormError('Invalid phone number');
+  if (!b.consent) throw new FormError('Consent required');
+  const row = [text(b.name, 'Name', { max: 120 }), phone, text(b.dob, 'Date of birth', { max: 10, optional: true }), text(b.source, 'Source', { max: 40, optional: true }) || 'popup'];
+  if (await db.prepare('SELECT id FROM leads WHERE phone = ?').get(phone)) return 200;
+  await db.prepare('INSERT INTO leads (name, phone, dob, source) VALUES (?, ?, ?, ?)').run(...row);
+}));
+
+/* ---- Catalogue ---- */
+const catalogue = async () => (await db.prepare(
+  `SELECT p.slug, p.name, p.subtitle, p.character, p.notes, p.description, p.price, p.image, p.gallery, p.in_stock, p.mood, p.gender, p.category_id, c.slug AS category_slug, c.name AS category_name
+   FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.active = 1 ORDER BY p.sort_order, p.id`
+).all()).map(p => ({ ...p, gallery: list(p.gallery) }));
 
 router.get('/products', async (_req, res) => {
   try {
-    const rows = await db.prepare(
-      'SELECT p.slug, p.name, p.subtitle, p.character, p.notes, p.description, p.price, p.image, p.mood, p.gender, p.category_id, c.slug AS category_slug, c.name AS category_name FROM products p LEFT JOIN categories c ON p.category_id = c.id WHERE p.active = 1 ORDER BY p.sort_order ASC'
-    ).all();
-    // Dev fixtures: overlay approved ₹1,199 pricing in development
-    if (process.env.NODE_ENV === 'development') {
-      rows.forEach(r => { if (r.price === 149900) r.price = 119900; r._dev_fixture = true; });
-    }
-    res.json(rows);
+    res.json(await catalogue());
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch products' });
+  }
+});
+
+// Google Merchant Center feed, served at /google-merchant-feed.tsv. Built from the database so the feed price is always the selling price.
+router.get('/merchant-feed', async (_req, res) => {
+  try {
+    const site = 'https://www.thesixthritu.in', cell = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+    const address = p => encodeURI(p.startsWith('/') ? site + p : p);
+    const audience = { Male: 'For Him', Female: 'For Her', Unisex: 'Unisex' };
+    const head = ['id', 'title', 'description', 'link', 'image_link', 'additional_image_link', 'price', 'availability', 'condition', 'brand', 'google_product_category', 'product_type'];
+    const rows = (await catalogue()).filter(p => p.price > 0).map(p => {
+      const shots = p.gallery.length ? p.gallery : [p.image];
+      return [p.slug, `${p.name} Extrait de Parfum by The Sixth Ritu`, p.description, `${site}/product/${p.slug}`, address(shots[0]), shots.slice(1, 3).map(address).join(','),
+        `${(p.price / 100).toFixed(2)} INR`, p.in_stock ? 'in_stock' : 'out_of_stock', 'new', 'The Sixth Ritu', 'Health & Beauty > Personal Care > Cosmetics > Perfume & Cologne',
+        ['Fragrances', 'Extrait de Parfum', audience[p.gender]].filter(Boolean).join(' > ')].map(cell).join('\t');
+    });
+    res.setHeader('Content-Type', 'text/tab-separated-values; charset=utf-8');
+    res.send([head.join('\t'), ...rows].join('\n') + '\n');
+  } catch (err) {
+    res.status(500).json({ error: 'Could not build feed' });
+  }
+});
+
+// Images uploaded in the admin panel. File names are unique and never reused, so they can be cached for good.
+router.get('/media/:file', async (req, res) => {
+  try {
+    const row = await db.prepare("SELECT mime_type, data FROM media WHERE filename = ? AND data <> ''").get(req.params.file);
+    if (!row) return res.status(404).json({ error: 'Not found' });
+    res.setHeader('Content-Type', row.mime_type);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.send(Buffer.from(row.data, 'base64'));
+  } catch (err) {
+    res.status(500).json({ error: 'Could not fetch image' });
   }
 });
 
@@ -62,16 +147,6 @@ router.get('/reviews', async (req, res) => {
     res.json(await db.prepare(query).all(...params));
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch reviews' });
-  }
-});
-
-router.get('/settings/:key', async (req, res) => {
-  try {
-    const row = await db.prepare('SELECT value FROM settings WHERE key = ?').get(req.params.key);
-    if (!row) return res.status(404).json({ error: 'Setting not found' });
-    res.json(JSON.parse(row.value));
-  } catch (err) {
-    res.status(500).json({ error: 'Could not fetch setting' });
   }
 });
 
@@ -115,30 +190,7 @@ router.get('/pages', async (_req, res) => {
 
 router.get('/offers/active', async (_req, res) => {
   try {
-    const now = new Date().toISOString();
-    const rows = await db.prepare(
-      `SELECT id, type, title, description, pick_count, combo_price, buy_qty, get_qty, get_discount_pct, eligible_products, reward_products, allow_duplicates, promo_message, show_on_homepage, show_in_cart, starts_at, ends_at
-       FROM offers WHERE active = 1
-       AND (starts_at IS NULL OR starts_at <= ?)
-       AND (ends_at IS NULL OR ends_at >= ?)
-       ORDER BY priority DESC, created_at ASC`
-    ).all(now, now);
-    rows.forEach(r => {
-      try { r.eligible_products = JSON.parse(r.eligible_products); } catch { r.eligible_products = []; }
-      try { r.reward_products = JSON.parse(r.reward_products); } catch { r.reward_products = []; }
-    });
-    // Dev fixtures: when no active offers exist in development, return approved config
-    if (rows.length === 0 && process.env.NODE_ENV === 'development') {
-      const allSlugs = ['dark-monsoon','royal-zafran-rose','golden-ritual','golden-leaf','crystal-bloom','flora-silk'];
-      const unitPrice = 119900;
-      const duoSave = (unitPrice * 2 - 224900) / 100;
-      const trioSave = (unitPrice * 3 - 324900) / 100;
-      return res.json([
-        { id: -1, type:'combo', title:'Pick Any 2', description:'Choose any 2 luxury fragrances at a special price', pick_count:2, combo_price:224900, buy_qty:0, get_qty:0, get_discount_pct:100, eligible_products:allSlugs, reward_products:[], allow_duplicates:0, promo_message:null, show_on_homepage:1, show_in_cart:1, starts_at:null, ends_at:null, _dev_fixture:true },
-        { id: -2, type:'combo', title:'Pick Any 3', description:'Choose any 3 luxury fragrances at an exclusive price', pick_count:3, combo_price:324900, buy_qty:0, get_qty:0, get_discount_pct:100, eligible_products:allSlugs, reward_products:[], allow_duplicates:0, promo_message:null, show_on_homepage:1, show_in_cart:1, starts_at:null, ends_at:null, _dev_fixture:true },
-      ]);
-    }
-    res.json(rows);
+    res.json(await activeOffers());
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch offers' });
   }
@@ -146,15 +198,13 @@ router.get('/offers/active', async (_req, res) => {
 
 router.get('/coupons/public', async (_req, res) => {
   try {
-    const now = new Date().toISOString();
-    const rows = await db.prepare(
-      `SELECT code, discount_amount, discount_type, description
+    res.json(await db.prepare(
+      `SELECT code, discount_amount, discount_type, max_discount, min_cart, description
        FROM coupons WHERE active = 1 AND visibility = 'public'
-       AND (starts_at IS NULL OR starts_at <= ?)
-       AND (expires_at IS NULL OR expires_at >= ?)
-       ORDER BY display_order ASC, created_at ASC`
-    ).all(now, now);
-    res.json(rows);
+       AND (starts_at IS NULL OR starts_at <= NOW()) AND (expires_at IS NULL OR expires_at >= NOW())
+       AND (max_uses = 0 OR current_uses < max_uses)
+       ORDER BY display_order, id`
+    ).all());
   } catch (err) {
     res.status(500).json({ error: 'Could not fetch coupons' });
   }
@@ -162,16 +212,10 @@ router.get('/coupons/public', async (_req, res) => {
 
 router.get('/coupons/validate', async (req, res) => {
   try {
-    const code = (req.query.code || '').toUpperCase().trim();
-    if (!code) return res.status(400).json({ error: 'Code required' });
-    const row = await db.prepare(
-      'SELECT code, discount_amount, discount_type, max_discount, min_cart, max_uses, current_uses, active, expires_at, starts_at FROM coupons WHERE code = ?'
-    ).get(code);
-    if (!row || !row.active) return res.json({ valid: false });
-    if (row.max_uses > 0 && row.current_uses >= row.max_uses) return res.json({ valid: false });
-    if (row.starts_at && new Date(row.starts_at) > new Date()) return res.json({ valid: false });
-    if (row.expires_at && new Date(row.expires_at) < new Date()) return res.json({ valid: false });
-    res.json({ valid: true, code: row.code, discount: row.discount_amount, discountType: row.discount_type || 'fixed', maxDiscount: row.max_discount || 0, minCart: row.min_cart });
+    if (!req.query.code) return res.status(400).json({ error: 'Code required' });
+    const c = await usableCoupon(String(req.query.code));
+    if (!c) return res.json({ valid: false });
+    res.json({ valid: true, code: c.code, discount: c.amount, discountType: c.type, maxDiscount: c.max, minCart: c.min, eligible: c.eligible, excluded: c.excluded, comboMode: c.comboMode });
   } catch (err) {
     res.status(500).json({ error: 'Could not validate coupon' });
   }

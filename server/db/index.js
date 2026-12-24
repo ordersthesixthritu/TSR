@@ -66,16 +66,10 @@ const db = {
     }
   },
 
-  // Neon HTTP driver supports array-based transactions only.
-  // For the payment flow (validate → create order → verify), each step is a
-  // single atomic write, so sequential execution is safe.
-  transaction(fn) {
-    return async (...args) => await fn(...args);
-  },
-
+  // All statements commit together or not at all. The Neon HTTP driver takes the whole list in one request.
   async runTransaction(queries) {
     const s = getSql();
-    return await s.transaction(queries);
+    return await s.transaction(queries.map(q => s(q)));
   },
 };
 

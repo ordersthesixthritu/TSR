@@ -76,35 +76,54 @@ const uniformPrice = () => {
 /* ---------- Pricing: one calculation for bag, milestones, banner, checkout and payment ---------- */
 const comboOffers = () => activeOffers.filter(o => o.type === 'combo' && o.pick_count > 1).sort((a, b) => a.pick_count - b.pick_count);
 const offerName = o => /^pick any \d+$/i.test(o.title || '') ? ({ 2: 'Signature Duo', 3: 'Signature Trio' }[o.pick_count] || o.title) : o.title;
-function eligiblePool(offer, lines) {
-  const ok = offer.eligible_products && offer.eligible_products.length ? offer.eligible_products : products.map(p => p.slug);
-  return lines.filter(l => ok.includes(l.slug)).flatMap(l => Array(offer.allow_duplicates ? l.qty : 1).fill(l)).sort((a, b) => b.unit - a.unit);
+/* PRICING ENGINE: copied from server/lib/pricing.js by dev/build.mjs. Do not edit here. */
+// The only place an order is priced. Imported by the server, and copied verbatim into dist/app.js by
+// dev/build.mjs so the bag shows the same figure. All amounts are whole paise.
+
+// Fragrances that can fill a combo, dearest first. Duplicates count only when the offer allows them.
+function comboPool(offer, lines) {
+  const ok = offer.eligible_products || [];
+  return lines
+    .filter(l => !ok.length || ok.includes(l.slug))
+    .flatMap(l => Array(offer.allow_duplicates ? l.qty : 1).fill(l))
+    .sort((a, b) => b.unit - a.unit);
 }
-function couponValue(base) {
-  if (!coupon || !couponInfo || base <= 0 || base < couponInfo.min) return 0;
-  let value = couponInfo.type === 'percentage' ? Math.round(base * couponInfo.amount / 100) : couponInfo.amount;
-  if (couponInfo.type === 'percentage' && couponInfo.max > 0) value = Math.min(value, couponInfo.max);
-  return Math.min(value, base);
+
+// lines: [{ slug, qty, unit }]   offers: active combo rows
+// coupon: { type, amount, max, min, eligible, excluded, comboMode } or null
+// One combo per order. The customer always gets whichever permitted combination saves most.
+function priceOrder({ lines, offers = [], coupon = null }) {
+  const sum = list => list.reduce((n, l) => n + l.unit * l.qty, 0);
+  const couponOn = list => {
+    const base = sum(list);
+    if (!coupon || base <= 0 || base < (coupon.min || 0)) return 0;
+    const fits = l => !(coupon.eligible || []).length || coupon.eligible.includes(l.slug);
+    const target = sum(list.filter(l => fits(l) && !(coupon.excluded || []).includes(l.slug)));
+    let value = coupon.amount;
+    if (coupon.type === 'percentage') {
+      value = Math.round(target * coupon.amount / 100);
+      if (coupon.max > 0) value = Math.min(value, coupon.max);
+    }
+    return Math.max(0, Math.min(value, target));
+  };
+  const subtotal = sum(lines);
+  const plain = { offer: null, slugs: [], full: 0, saving: 0, couponSaving: couponOn(lines) };
+  const combos = offers.filter(o => o.type === 'combo' && o.pick_count > 1).map(offer => {
+    const set = comboPool(offer, lines).slice(0, offer.pick_count);
+    if (set.length < offer.pick_count) return null;
+    const slugs = set.map(l => l.slug), full = set.reduce((n, l) => n + l.unit, 0), saving = full - offer.combo_price;
+    if (saving <= 0) return null;
+    const outside = lines.filter(l => !slugs.includes(l.slug));
+    return { offer, slugs, full, saving, couponSaving: coupon && coupon.comboMode === 'never' ? 0 : couponOn(outside) };
+  }).filter(Boolean).sort((a, b) => b.saving - a.saving || a.offer.id - b.offer.id);
+  const worth = x => x.saving + x.couponSaving;
+  const best = [plain, ...combos].reduce((a, b) => worth(b) > worth(a) ? b : a);
+  return { ...best, subtotal, discount: worth(best), total: subtotal - worth(best), bestCombo: combos[0] || null, plainCoupon: plain.couponSaving };
 }
+/* END PRICING ENGINE */
 function priceCart() {
   const lines = cart.map(i => ({ ...i, product: bySlug(i.slug) })).filter(l => l.product).map(l => ({ ...l, unit: l.product.paise || 0, total: (l.product.paise || 0) * l.qty }));
-  const subtotal = lines.reduce((n, l) => n + l.total, 0);
-  const offers = comboOffers();
-  const options = offers.map(offer => {
-    const pool = eligiblePool(offer, lines);
-    if (pool.length < offer.pick_count) return null;
-    const slugs = pool.slice(0, offer.pick_count).map(l => l.slug);
-    const full = pool.slice(0, offer.pick_count).reduce((n, l) => n + l.unit, 0);
-    const saving = full - offer.combo_price;
-    if (saving <= 0) return null;
-    // A coupon may only apply to fragrances outside the set, exactly as the server does.
-    const rest = lines.filter(l => !slugs.includes(l.slug)).reduce((n, l) => n + l.total, 0);
-    return { offer, slugs, full, saving, couponSaving: couponValue(rest) };
-  }).filter(Boolean);
-  const plain = { offer: null, slugs: [], full: 0, saving: 0, couponSaving: couponValue(subtotal) };
-  const best = [plain, ...options].reduce((a, b) => b.saving + b.couponSaving > a.saving + a.couponSaving ? b : a);
-  const discount = best.saving + best.couponSaving;
-  return { ...best, lines, subtotal, discount, total: Math.max(0, subtotal - discount), bestCombo: options.sort((a, b) => b.saving - a.saving)[0] || null, plainCoupon: plain.couponSaving, items: cartCount() };
+  return { ...priceOrder({ lines, offers: activeOffers, coupon: coupon ? couponInfo : null }), lines, items: cartCount() };
 }
 
 /* ---------- Shared pieces ---------- */
@@ -112,6 +131,7 @@ function priceText(p) {
   if (pricingState === 'ready' && p.paise) return rupees(p.paise);
   return pricingState === 'error' ? '<span class="price-off">Price unavailable</span>' : '<span class="price-wait" role="img" aria-label="Loading price"></span>';
 }
+const addButton = (p, cls = '', attrs = '') => p.soldOut ? `<button class="btn${cls}" disabled>Sold Out</button>` : `<button class="btn${cls}" data-add="${p.slug}"${attrs}>Add to Bag</button>`;
 const priceTag = p => `<span class="price" data-price="${p.slug}">${priceText(p)}</span>`;
 const field = (p, key) => `<span data-field="${p.slug}.${key}">${esc(p[key])}</span>`;
 const genderLabel = p => ({ Male: 'For Him', Female: 'For Her', Unisex: 'Unisex' }[p.gender] || '');
@@ -136,7 +156,7 @@ function productCard(p) {
     <h3 class="card-title"><a href="/product/${p.slug}" data-select="${p.slug}">${field(p, 'name')}</a></h3>
     <p class="card-note">${field(p, 'character')}</p>
     <p class="card-price">${priceTag(p)}<span class="card-size">50 ml</span></p>
-    <button class="btn btn-line card-add" data-add="${p.slug}">Add to Bag</button>
+    ${addButton(p, ' btn-line card-add')}
   </article>`;
 }
 const productGrid = (list, name) => `<div class="grid-products" data-grid="${name}">${list.map(productCard).join('')}</div>`;
@@ -257,7 +277,7 @@ function collectionPage() {
 const qtyControl = (value, attrs, name) => `<div class="qty" role="group" aria-label="Quantity${name ? ' of ' + esc(name) : ''}"><button ${attrs(-1)} aria-label="Decrease quantity"${value <= 1 && !name ? ' disabled' : ''}>${icon.minus}</button><output>${value}</output><button ${attrs(1)} aria-label="Increase quantity"${value >= MAX_QTY ? ' disabled' : ''}>${icon.plus}</button></div>`;
 
 function productPage(p) {
-  if (!p) return notFound();
+  if (!p) return pricingState === 'loading' ? main('<section class="section"><div class="wrap" style="min-height:60vh" aria-busy="true"></div></section>') : notFound();
   const shots = p.gallery || [p.image];
   const alts = [`${p.name} Extrait de Parfum with box`, `${p.name} 50 ml bottle`, `${p.name} fragrance notes`, 'The Luxury Experience', 'The Five Vows'];
   const list = reviews[p.slug] || [];
@@ -266,7 +286,7 @@ function productPage(p) {
   const notes = [['Top Notes', 'The opening impression', p.topNotes], ['Heart Notes', 'The character of the fragrance', p.heartNotes], ['Base Notes', 'The lasting foundation', p.baseNotes]].filter(n => n[2] && n[2].length);
   const faqs = productFAQs[p.slug] || [];
   return main(`<div class="wrap product">
-    <div class="gallery"><div class="gallery-view"><div class="gallery-track" data-gallery tabindex="0" aria-label="${esc(p.name)} images">${shots.map((s, i) => `<div>${picture(s, alts[i] || p.name, { sizes: '(max-width: 900px) 100vw, 600px', eager: i === 0 })}</div>`).join('')}</div>${shots.length > 1 ? `<button class="round-btn gallery-prev" data-shot-step="-1" aria-label="Previous image">${icon.back}</button><button class="round-btn gallery-next" data-shot-step="1" aria-label="Next image">${icon.chevron}</button>` : ''}</div>
+    <div class="gallery"><div class="gallery-view"><div class="gallery-track" data-gallery tabindex="0" aria-label="${esc(p.name)} images">${shots.map((s, i) => `<div>${picture(s, /the-(luxury-experience|five-vows)\./.test(s) || i < 3 ? alts[i] || p.name : `${p.name}, image ${i + 1}`, { sizes: '(max-width: 900px) 100vw, 600px', eager: i === 0 })}</div>`).join('')}</div>${shots.length > 1 ? `<button class="round-btn gallery-prev" data-shot-step="-1" aria-label="Previous image">${icon.back}</button><button class="round-btn gallery-next" data-shot-step="1" aria-label="Next image">${icon.chevron}</button>` : ''}</div>
       ${shots.length > 1 ? `<div class="gallery-thumbs">${shots.map((s, i) => `<button data-shot="${i}" aria-label="Show image ${i + 1}" aria-current="${i === 0}">${picture(s, '', { sizes: '72px' })}</button>`).join('')}</div>` : ''}</div>
     <div class="buy">
       <nav class="crumbs" aria-label="Breadcrumb">${link('/', 'Home')}<i aria-hidden="true">/</i>${link('/shop', 'Shop')}<i aria-hidden="true">/</i><span aria-current="page">${esc(p.name)}</span></nav>
@@ -275,7 +295,7 @@ function productPage(p) {
       <p class="buy-price">${priceTag(p)}<span>Inclusive of all taxes</span></p>
       <p class="buy-desc">${field(p, 'description')}</p>
       <dl class="facts"><div><dt>Character</dt><dd>${field(p, 'character')}</dd></div><div><dt>Concentration</dt><dd>Extrait de Parfum</dd></div><div><dt>Size</dt><dd>50 ml</dd></div>${genderLabel(p) ? `<div><dt>Made for</dt><dd>${genderLabel(p)}</dd></div>` : ''}</dl>
-      <div class="buy-row" data-buy-row><span data-pdp-qty-slot>${qtyControl(1, d => `data-pdp-qty="${d}"`)}</span><button class="btn" data-add="${p.slug}" data-use-qty>Add to Bag</button></div>
+      <div class="buy-row" data-buy-row><span data-pdp-qty-slot>${qtyControl(1, d => `data-pdp-qty="${d}"`)}</span>${addButton(p, '', ' data-use-qty')}</div>
       <p class="buy-ship">${icon.truck}Complimentary shipping across India</p>
       <div class="buy-more"><button data-wish="${p.slug}" aria-pressed="${saved}" class="${saved ? 'active' : ''}">${icon.heart}<span>${saved ? 'Saved to Wishlist' : 'Add to Wishlist'}</span></button><button data-share>${icon.arrow}<span>Share</span></button></div>
       ${accordion([...(p.story ? [{ q: 'The Story', a: p.story.map(s => `<p>${s}</p>`).join('') }] : []), { q: 'Delivery & Returns', a: '<p>Complimentary shipping across India.</p><p>Easy returns within 7 days of delivery.</p>' }, ...(faqs.length ? [{ q: 'Questions & Answers', a: faqs.map(f => `<h4>${f.q}</h4><p>${f.a}</p>`).join('') }] : [])], p.story ? 0 : -1)}
@@ -285,7 +305,7 @@ function productPage(p) {
     <form class="review-form" data-review-form="${p.slug}" hidden><fieldset class="star-input"><legend>Your rating</legend>${[1, 2, 3, 4, 5].map(s => `<button type="button" data-star="${s}" aria-label="${plural(s, 'star')}">★</button>`).join('')}</fieldset>${formField('Name', 'rev-name', { required: true })}${formField('Your review', 'rev-text', { required: true, area: true })}${formField('Order number', 'rev-order', { hint: 'Lets us confirm a verified purchase' })}${honeypot}<p class="form-status" role="status" data-status></p><button class="btn">Submit Review</button></form>
     ${list.length ? `<div class="rail rail-reviews" data-rail="reviews" tabindex="0" aria-label="Reviews">${list.map(r => reviewCard(r)).join('')}</div>` : ''}</div></section>
   <section class="section tone"><div class="wrap">${sectionHead('You May Also Like', 'Continue the Season')}${productGrid(products.filter(x => x.slug !== p.slug).slice(0, 3), 'related')}</div></section>
-  <div class="buy-bar" data-buy-bar inert><div><strong>${esc(p.name)}</strong>${priceTag(p)}</div><button class="btn" data-add="${p.slug}" data-use-qty>Add to Bag</button></div>`, 'has-buy-bar');
+  <div class="buy-bar" data-buy-bar inert><div><strong>${esc(p.name)}</strong>${priceTag(p)}</div>${addButton(p, '', ' data-use-qty')}</div>`, 'has-buy-bar');
 }
 
 /* ---------- Shopping bag ---------- */
@@ -294,7 +314,7 @@ function bagStages(P) {
   if (pricingState !== 'ready' || !offers.length || !P.lines.length) return '';
   const prices = products.map(p => p.paise).filter(Boolean);
   const low = Math.min(...prices);
-  const stages = [{ name: 'Single', price: (new Set(prices).size > 1 ? 'From ' : '') + rupees(low), on: true }, ...offers.map(o => ({ name: offerName(o), price: rupees(o.combo_price), on: eligiblePool(o, P.lines).length >= o.pick_count }))];
+  const stages = [{ name: 'Single', price: (new Set(prices).size > 1 ? 'From ' : '') + rupees(low), on: true }, ...offers.map(o => ({ name: offerName(o), price: rupees(o.combo_price), on: comboPool(o, P.lines).length >= o.pick_count }))];
   const last = stages.reduce((n, s, i) => s.on ? i : n, 0);
   const gaps = stages.length - 1;
   const fill = Math.min(100, (last + (last < gaps ? .45 : 0)) / gaps * 100);
@@ -305,9 +325,9 @@ function bagBanner(P) {
   const box = (title, text, pill = '', cls = '') => `<div class="offer ${cls}" role="status">${icon.spark}<div><strong>${title}</strong><p>${text}</p></div>${pill ? `<span class="offer-pill">${pill}</span>` : ''}</div>`;
   if (P.offer) return box(`${esc(offerName(P.offer))} Applied`, `${P.slugs.length} fragrances at ${rupees(P.offer.combo_price)} instead of ${rupees(P.full)}`, `You Save ${rupees(P.saving)}`);
   if (P.bestCombo && P.couponSaving) return box(`${esc(coupon)} gives you the better price`, `It saves more than ${esc(offerName(P.bestCombo.offer))} on this bag`, `You Save ${rupees(P.couponSaving)}`);
-  const next = comboOffers().find(o => eligiblePool(o, P.lines).length < o.pick_count);
+  const next = comboOffers().find(o => comboPool(o, P.lines).length < o.pick_count);
   if (!next) return '';
-  const need = next.pick_count - eligiblePool(next, P.lines).length;
+  const need = next.pick_count - comboPool(next, P.lines).length;
   return box(`Add ${need} more to unlock ${esc(offerName(next))}`, `Any ${next.pick_count} ${next.allow_duplicates ? '' : 'different '}fragrances for ${rupees(next.combo_price)}`, '', 'offer-next');
 }
 const bagLine = l => `<li class="line"><a class="line-image" href="/product/${l.slug}" tabindex="-1" aria-hidden="true">${picture(cover(l.product), '', { sizes: '96px', eager: true })}</a>
@@ -315,7 +335,7 @@ const bagLine = l => `<li class="line"><a class="line-image" href="/product/${l.
   <button class="line-remove" data-remove="${l.slug}" aria-label="Remove ${esc(l.product.name)}">${icon.close}</button>
   <span class="line-price">${pricingState === 'ready' ? rupees(l.total) : priceText(l.product)}</span></li>`;
 function bagRecs(P) {
-  const rest = products.filter(p => !P.lines.some(l => l.slug === p.slug));
+  const rest = products.filter(p => !p.soldOut && !P.lines.some(l => l.slug === p.slug));
   if (!rest.length) return '';
   return `<section class="recs"><div class="recs-head"><h3>Complete Your Fragrance Ritual</h3><div class="recs-tools">${railArrows('recs')}${link('/shop', `View All${icon.arrow}`, 'recs-all')}</div></div><div class="rail rail-recs" data-rail="recs" tabindex="0" aria-label="Recommended fragrances">${rest.map(p => `<article class="rec"><a href="/product/${p.slug}" tabindex="-1" aria-hidden="true">${picture(cover(p), '', { sizes: '120px' })}</a><h4><a href="/product/${p.slug}">${esc(p.name)}</a></h4>${priceTag(p)}<button class="btn btn-line btn-small" data-add="${p.slug}" data-key="r${p.slug}" aria-label="Add ${esc(p.name)} to bag">Add to Bag</button></article>`).join('')}</div></section>`;
 }
@@ -327,7 +347,7 @@ function couponNote(P) {
   if (P.couponSaving) return `<p class="coupon-note good" role="status">${esc(coupon)} applied. You save ${rupees(P.couponSaving)}.</p>`;
   if (P.offer && P.plainCoupon) return `<p class="coupon-note" role="status">${esc(offerName(P.offer))} saves you more, so ${esc(coupon)} is not used. Set pricing and coupons do not combine.</p>`;
   if (P.offer) return `<p class="coupon-note" role="status">${esc(coupon)} does not combine with ${esc(offerName(P.offer))}.</p>`;
-  return `<p class="coupon-note" role="status">${esc(coupon)} applies to orders of ${rupees(couponInfo.min)} and above.</p>`;
+  return `<p class="coupon-note" role="status">${esc(coupon)} ${P.subtotal < couponInfo.min ? `applies to orders of ${rupees(couponInfo.min)} and above` : 'does not apply to the fragrances in your bag'}.</p>`;
 }
 function bagCoupon(P) {
   const inUse = coupon && couponInfo;
@@ -408,7 +428,7 @@ function removeLine(slug) {
 /* ---------- Coupons ---------- */
 async function fetchCoupon(code) {
   const d = await getJSON('/public/coupons/validate?code=' + encodeURIComponent(code));
-  return d && d.valid ? { code: d.code, info: { amount: d.discount, type: d.discountType || 'fixed', max: d.maxDiscount || 0, min: d.minCart || 0 } } : null;
+  return d && d.valid ? { code: d.code, info: { amount: d.discount, type: d.discountType || 'fixed', max: d.maxDiscount || 0, min: d.minCart || 0, eligible: d.eligible || [], excluded: d.excluded || [], comboMode: d.comboMode || 'outside_set' } } : null;
 }
 async function applyCoupon(raw) {
   const code = raw.trim().toUpperCase();
@@ -479,8 +499,9 @@ async function startPayment(form) {
   const customer = { name: v('fullname'), email: v('email'), mobile: v('mobile'), address1: v('address1'), address2: v('address2'), landmark: v('landmark'), city: v('city'), pin: v('pin'), state: v('state') };
   ga4AddShippingInfo('Standard Free Shipping'); ga4AddPaymentInfo('Razorpay Online');
   try {
-    const res = await fetch(TSR_API + '/payments/create-order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: P.lines.map(l => ({ slug: l.slug, qty: l.qty })), coupon: P.couponSaving ? coupon : '', customer, paymentMethod: 'prepaid', comboSelections: P.offer ? [{ offerId: P.offer.id, slugs: P.slugs }] : undefined }) });
+    const res = await fetch(TSR_API + '/payments/create-order', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: P.lines.map(l => ({ slug: l.slug, qty: l.qty })), coupon: P.couponSaving ? coupon : '', customer, paymentMethod: 'prepaid', expectedTotal: P.total }) });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 409) await sync();
     if (!res.ok) return fail(data.error || 'We could not place your order. Please try again.');
     // The server decides the amount. Never open payment for a figure the customer has not seen.
     if (data.amount !== P.total) { await sync(); return fail('Prices were updated. Please review the new total before paying.'); }
@@ -590,7 +611,7 @@ function trapFocus(e, el) {
 }
 function quickView(slug) {
   const p = bySlug(slug);
-  $('#quick').innerHTML = `<button class="icon-btn" data-close aria-label="Close">${icon.close}</button><div class="quick-image">${picture(cover(p), p.name, { sizes: '(max-width: 700px) 60vw, 360px', eager: true })}</div><div class="quick-copy"><p class="kicker">${esc(p.character)}</p><h2>${esc(p.name)}</h2><p class="buy-price">${priceTag(p)}<span>50 ml, all taxes included</span></p><p>${esc(p.description)}</p><button class="btn" data-add="${slug}">Add to Bag</button>${link('/product/' + slug, 'View Full Details', 'text-link')}</div>`;
+  $('#quick').innerHTML = `<button class="icon-btn" data-close aria-label="Close">${icon.close}</button><div class="quick-image">${picture(cover(p), p.name, { sizes: '(max-width: 700px) 60vw, 360px', eager: true })}</div><div class="quick-copy"><p class="kicker">${esc(p.character)}</p><h2>${esc(p.name)}</h2><p class="buy-price">${priceTag(p)}<span>50 ml, all taxes included</span></p><p>${esc(p.description)}</p>${addButton(p)}${link('/product/' + slug, 'View Full Details', 'text-link')}</div>`;
   openLayer('quick');
 }
 let toastTimer;
@@ -768,17 +789,20 @@ async function getJSON(path) {
   try { const r = await fetch(TSR_API + path, { signal: ctl.signal }); if (!r.ok) throw new Error(path + ' ' + r.status); return await r.json(); } finally { clearTimeout(t); }
 }
 function applyCatalogue(rows) {
-  const before = products.map(p => p.slug).join();
+  const look = () => JSON.stringify(products.map(p => [p.slug, !!p.soldOut, p.gallery]));
+  const before = look();
   rows.forEach(r => {
     let image = r.image || '';
     if (image.startsWith('/products/')) image = image.replace(/\.png$/, '.webp');
-    else if (image.startsWith('/uploads/')) image = TSR_API.replace('/api', '') + image;
-    const next = { slug: r.slug, name: r.name, notes: r.notes || '', subtitle: r.subtitle || '', description: r.description || '', mood: r.mood || '', character: r.character || '', gender: r.gender || '', image, paise: r.price, price: r.price / 100 };
+    const next = { slug: r.slug, name: r.name, notes: r.notes || '', subtitle: r.subtitle || '', description: r.description || '', mood: r.mood || '', character: r.character || '', gender: r.gender || '', image, paise: r.price, price: r.price / 100, soldOut: r.in_stock === 0 };
+    if (r.gallery && r.gallery.length) next.gallery = r.gallery;
     const cur = bySlug(r.slug);
     if (cur) Object.assign(cur, next); else products.push(next);
   });
   for (let i = products.length - 1; i >= 0; i--) if (!rows.some(r => r.slug === products[i].slug)) products.splice(i, 1);
-  return before !== products.map(p => p.slug).join();
+  const order = rows.map(r => r.slug);
+  products.sort((a, b) => order.indexOf(a.slug) - order.indexOf(b.slug));
+  return before !== look();
 }
 function paintCatalogue() {
   $$('[data-price]').forEach(el => { const p = bySlug(el.dataset.price); if (p) el.innerHTML = priceText(p); });
@@ -795,10 +819,12 @@ async function sync() {
     if (!rows.length) throw new Error('empty catalogue');
     repaint = applyCatalogue(rows); activeOffers = offers; pricingState = 'ready';
     if (hit) couponInfo = hit.info; else if (coupon) { coupon = ''; couponInfo = null; persist(); }
-    const known = cart.filter(i => bySlug(i.slug)).map(i => ({ slug: i.slug, qty: Math.min(MAX_QTY, i.qty) }));
+    const gone = cart.map(i => bySlug(i.slug)).filter(p => p && p.soldOut);
+    if (gone.length) toast(`${gone.map(p => p.name).join(' and ')} ${gone.length > 1 ? 'are' : 'is'} sold out and no longer in your bag.`);
+    const known = cart.filter(i => bySlug(i.slug) && !bySlug(i.slug).soldOut).map(i => ({ slug: i.slug, qty: Math.min(MAX_QTY, i.qty) }));
     if (JSON.stringify(known) !== JSON.stringify(cart)) { cart = known; persist(); }
   } catch { pricingState = 'error'; }
-  if (repaint) paintMain(); else paintCatalogue();
+  if (repaint || (pricingState === 'error' && route.startsWith('/product/') && !bySlug(route.split('/').pop()))) paintMain(); else paintCatalogue();
   refreshBag();
   const [revs, pages, popup, coupons] = await extras;
   publicCoupons = coupons || []; cmsPopup = popup;

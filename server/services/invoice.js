@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import db from '../db/index.js';
+import { orderItems } from '../lib/catalogue.js';
 
 const SELLER = {
   legalName: 'Gandhi Kishorbhai Gulabbhai',
@@ -26,25 +27,13 @@ async function getNextInvoiceNumber() {
   return `${counter.prefix}/${fy}/${String(counter.current_number).padStart(4, '0')}`;
 }
 
-async function parseItems(itemsJson) {
-  try {
-    const items = JSON.parse(itemsJson);
-    const resolved = [];
-    for (const i of items) {
-      const product = await db.prepare('SELECT name, price FROM products WHERE slug = ?').get(i.slug);
-      resolved.push({ slug: i.slug, qty: i.qty, name: product?.name || i.slug, price: product?.price || 0 });
-    }
-    return resolved;
-  } catch { return []; }
-}
-
 function isIntraState(shippingState) {
   return (shippingState || '').trim().toLowerCase() === 'gujarat';
 }
 
 export async function generateInvoice(order) {
   const invoiceNumber = await getNextInvoiceNumber();
-  const items = await parseItems(order.items);
+  const items = await orderItems(order);
   const intraState = isIntraState(order.shipping_state);
 
   const taxableAmount = Math.round(order.total * 100 / (100 + GST_RATE));
@@ -64,7 +53,7 @@ export async function generateInvoice(order) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const p = (paise) => '₹' + (paise / 100).toFixed(2);
+    const p = (paise) => 'Rs. ' + (paise / 100).toFixed(2); // the built-in PDF font has no rupee sign
     const gold = '#a27d4e';
     const charcoal = '#1a1815';
     const grey = '#6b6560';
@@ -104,7 +93,7 @@ export async function generateInvoice(order) {
     doc.moveDown(1.5);
 
     const tableTop = doc.y;
-    const colX = { item: 50, hsn: 240, qty: 290, rate: 330, taxable: 390, tax: 450, amount: 500 };
+    const colX = { item: 50, hsn: 195, qty: 235, rate: 265, taxable: 335, tax: 408, amount: 472 };
 
     doc.rect(50, tableTop, 500, 20).fill(lightBg);
     doc.fontSize(7).fillColor(charcoal);
@@ -124,13 +113,13 @@ export async function generateInvoice(order) {
       const itemTax = lineTotal - itemTaxable;
       totalItemTaxable += itemTaxable;
       doc.fontSize(8).fillColor(charcoal);
-      doc.text(item.name, colX.item + 4, rowY, { width: 185 });
+      doc.text(item.name, colX.item + 4, rowY, { width: 138, height: 10, ellipsis: true });
       doc.text(HSN_CODE, colX.hsn + 4, rowY);
       doc.text(String(item.qty), colX.qty + 4, rowY);
-      doc.text(p(item.price), colX.rate + 4, rowY);
-      doc.text(p(itemTaxable), colX.taxable + 4, rowY);
-      doc.text(p(itemTax), colX.tax + 4, rowY);
-      doc.text(p(lineTotal), colX.amount + 4, rowY);
+      doc.text(p(item.price), colX.rate + 4, rowY, { lineBreak: false });
+      doc.text(p(itemTaxable), colX.taxable + 4, rowY, { lineBreak: false });
+      doc.text(p(itemTax), colX.tax + 4, rowY, { lineBreak: false });
+      doc.text(p(lineTotal), colX.amount + 4, rowY, { lineBreak: false });
       rowY += 18;
     }
 

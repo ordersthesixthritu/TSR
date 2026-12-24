@@ -2,225 +2,149 @@ import { Router } from 'express';
 import crypto from 'crypto';
 import Razorpay from 'razorpay';
 import db from '../db/index.js';
+import { priceOrder } from '../lib/pricing.js';
+import { activeOffers, usableCoupon, orderItems } from '../lib/catalogue.js';
 import { updateOrderInSheet } from '../services/sheets.js';
 import { generateInvoice } from '../services/invoice.js';
 
 const router = Router();
+const MAX_QTY = 10;
 
 let _razorpay;
 function getRazorpay() {
   if (!_razorpay) {
-    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) {
-      throw new Error('Razorpay credentials not configured');
-    }
-    _razorpay = new Razorpay({
-      key_id: process.env.RAZORPAY_KEY_ID,
-      key_secret: process.env.RAZORPAY_KEY_SECRET,
-    });
+    if (!process.env.RAZORPAY_KEY_ID || !process.env.RAZORPAY_KEY_SECRET) throw new Error('Razorpay credentials not configured');
+    _razorpay = new Razorpay({ key_id: process.env.RAZORPAY_KEY_ID, key_secret: process.env.RAZORPAY_KEY_SECRET });
   }
   return _razorpay;
 }
 
-async function validateCart(items, comboSelections) {
-  let total = 0;
-  const comboDiscount = await validateCombos(comboSelections);
-  if (comboDiscount === null) return null;
+class OrderError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
 
-  for (const item of items) {
-    const product = await db.prepare('SELECT price FROM products WHERE slug = ? AND active = 1').get(item.slug);
-    if (!product) return null;
-    if (item.qty < 1 || item.qty > 10) return null;
-    total += product.price * item.qty;
+// The browser may only say which fragrances and how many. Anything else on an item (a price, a discount) is refused.
+function readItems(items) {
+  if (!Array.isArray(items) || !items.length) throw new OrderError(400, 'Your bag is empty.');
+  if (items.length > 50) throw new OrderError(400, 'Your bag has too many items.');
+  const seen = new Set();
+  return items.map(i => {
+    const clean = i && typeof i === 'object' && Object.keys(i).every(k => k === 'slug' || k === 'qty');
+    if (!clean || typeof i.slug !== 'string' || !Number.isInteger(i.qty) || i.qty < 1 || i.qty > MAX_QTY || seen.has(i.slug)) {
+      throw new OrderError(400, 'Something in your bag is not valid. Please refresh the page and try again.');
+    }
+    seen.add(i.slug);
+    return { slug: i.slug, qty: i.qty };
+  });
+}
+
+// Prices the order from the database alone, then checks that anything the browser claimed agrees with it.
+async function quote(body, customer) {
+  const items = readItems(body.items);
+  const couponCode = body.coupon ? String(body.coupon).trim().toUpperCase() : '';
+  const [products, offers, coupon] = await Promise.all([
+    db.prepare('SELECT slug, name, price, in_stock FROM products WHERE active = 1 AND slug = ANY(?)').all(items.map(i => i.slug)),
+    activeOffers(),
+    couponCode ? usableCoupon(couponCode) : null,
+  ]);
+  const bySlug = new Map(products.map(p => [p.slug, p]));
+  const lines = items.map(i => {
+    const p = bySlug.get(i.slug);
+    if (!p || !(p.price > 0)) throw new OrderError(400, 'A fragrance in your bag is no longer available. Please refresh the page.');
+    if (!p.in_stock) throw new OrderError(409, `${p.name} is currently sold out. Please remove it to continue.`);
+    return { ...i, name: p.name, unit: p.price };
+  });
+
+  if (couponCode && !coupon) throw new OrderError(409, 'This coupon is no longer valid. Please remove it to continue.');
+  const priced = priceOrder({ lines, offers, coupon });
+  if (coupon && coupon.perCustomer > 0 && priced.couponSaving > 0) {
+    const used = await db.prepare(
+      "SELECT COUNT(*)::int AS n FROM orders WHERE coupon_used = ? AND payment_status = 'paid' AND (customer_email = ? OR customer_phone = ?)"
+    ).get(coupon.code, customer.email, customer.phone);
+    if (used.n >= coupon.perCustomer) throw new OrderError(409, 'You have already used this coupon. Please remove it to continue.');
   }
 
-  return { subtotal: total, comboDiscount, total: total - comboDiscount };
-}
-
-async function validateCombos(comboSelections) {
-  if (!comboSelections || !Array.isArray(comboSelections) || comboSelections.length === 0) return 0;
-
-  const now = new Date().toISOString();
-  let totalComboDiscount = 0;
-
-  for (const sel of comboSelections) {
-    const offer = await db.prepare(
-      'SELECT * FROM offers WHERE id = ? AND active = 1 AND type = ? AND (starts_at IS NULL OR starts_at <= ?) AND (ends_at IS NULL OR ends_at >= ?)'
-    ).get(sel.offerId, 'combo', now, now);
-    if (!offer) return null;
-
-    if (!Array.isArray(sel.slugs) || sel.slugs.length !== offer.pick_count) return null;
-
-    let eligible;
-    try { eligible = JSON.parse(offer.eligible_products); } catch { eligible = []; }
-    for (const slug of sel.slugs) {
-      if (!eligible.includes(slug)) return null;
-      const product = await db.prepare('SELECT slug FROM products WHERE slug = ? AND active = 1').get(slug);
-      if (!product) return null;
-    }
-
-    if (!offer.allow_duplicates) {
-      const unique = new Set(sel.slugs);
-      if (unique.size !== sel.slugs.length) return null;
-    }
-
-    let fullPrice = 0;
-    for (const slug of sel.slugs) {
-      const product = await db.prepare('SELECT price FROM products WHERE slug = ?').get(slug);
-      fullPrice += product.price;
-    }
-
-    totalComboDiscount += fullPrice - offer.combo_price;
+  const changed = () => new OrderError(409, 'Prices were updated. Please review the new total before paying.');
+  if (body.expectedTotal !== undefined && body.expectedTotal !== priced.total) throw changed();
+  if (body.comboSelections !== undefined) {
+    const claim = body.comboSelections;
+    const key = slugs => [...slugs].sort().join();
+    const agrees = Array.isArray(claim) && (claim.length === 0 ? !priced.offer
+      : claim.length === 1 && priced.offer && claim[0]?.offerId === priced.offer.id && Array.isArray(claim[0].slugs) && key(claim[0].slugs) === key(priced.slugs));
+    if (!agrees) throw changed();
   }
-
-  return totalComboDiscount;
+  if (!Number.isInteger(priced.total) || priced.total < 100) throw new OrderError(400, 'This order cannot be paid online. Please contact us.');
+  return { ...priced, lines, couponCode: priced.couponSaving > 0 ? coupon.code : '' };
 }
 
-async function validateCoupon(code, cartTotal) {
-  if (!code) return 0;
-  const c = await db.prepare('SELECT discount_amount, discount_type, max_discount, min_cart, max_uses, current_uses, active, expires_at FROM coupons WHERE code = ?').get(code.toUpperCase());
-  if (!c || !c.active) return 0;
-  if (c.max_uses > 0 && c.current_uses >= c.max_uses) return 0;
-  if (c.expires_at && new Date(c.expires_at) < new Date()) return 0;
-  if (cartTotal < c.min_cart) return 0;
-  if (c.discount_type === 'percentage') {
-    let discount = Math.round(cartTotal * c.discount_amount / 100);
-    if (c.max_discount > 0 && discount > c.max_discount) discount = c.max_discount;
-    return discount;
-  }
-  return c.discount_amount;
-}
-
-function generateOrderNumber() {
-  return `TSR-${Date.now().toString(36).toUpperCase()}`;
-}
+const generateOrderNumber = () => `TSR-${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`.toUpperCase();
 
 function normalizeCustomer(raw) {
-  if (!raw) return null;
-  const phone = (raw.phone || raw.mobile || '').replace(/\s/g, '');
-  const addr1 = (raw.address || raw.address1 || '').trim();
-  const addr2 = (raw.address2 || '').trim();
-  const landmark = (raw.landmark || '').trim();
-  const address = [addr1, addr2, landmark].filter(Boolean).join(', ');
+  if (!raw || typeof raw !== 'object') return null;
+  const text = (v, max) => (typeof v === 'string' || typeof v === 'number' ? String(v) : '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
   return {
-    name: (raw.name || '').trim(),
-    email: (raw.email || '').trim().toLowerCase(),
-    phone,
-    address,
-    city: (raw.city || '').trim(),
-    state: raw.state || '',
-    pincode: raw.pincode || raw.pin || '',
+    name: text(raw.name, 120),
+    email: text(raw.email, 200).toLowerCase(),
+    phone: text(raw.phone || raw.mobile, 20).replace(/\s/g, ''),
+    address: [raw.address || raw.address1, raw.address2, raw.landmark].map(v => text(v, 250)).filter(Boolean).join(', '),
+    city: text(raw.city, 100),
+    state: text(raw.state, 100),
+    pincode: text(raw.pincode || raw.pin, 10),
   };
 }
 
 function validateCustomer(customer) {
   if (!customer) return 'Customer details required';
-  if (!customer.name || customer.name.length < 2) return 'Full name is required';
-  if (!customer.phone || !/^[6-9]\d{9}$/.test(customer.phone)) return 'Valid 10-digit Indian mobile number required';
-  if (!customer.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) return 'Valid email address required';
-  if (!customer.address || customer.address.length < 5) return 'Shipping address required';
-  if (!customer.city || customer.city.length < 2) return 'City is required';
+  if (customer.name.length < 2) return 'Full name is required';
+  if (!/^[6-9]\d{9}$/.test(customer.phone)) return 'Valid 10-digit Indian mobile number required';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) return 'Valid email address required';
+  if (customer.address.length < 5) return 'Shipping address required';
+  if (customer.city.length < 2) return 'City is required';
   if (!customer.state) return 'State is required';
-  if (!customer.pincode || !/^\d{6}$/.test(customer.pincode)) return 'Valid 6-digit pincode required';
+  if (!/^\d{6}$/.test(customer.pincode)) return 'Valid 6-digit pincode required';
   return null;
 }
 
 router.post('/create-order', async (req, res) => {
   try {
-    const { items, coupon, customer: rawCustomer, paymentMethod, comboSelections } = req.body;
-
-    if (!Array.isArray(items) || items.length === 0) {
-      return res.status(400).json({ error: 'Cart is empty' });
+    const body = req.body || {};
+    if (body.paymentMethod === 'cod') {
+      return res.status(400).json({ error: 'Cash on Delivery is currently unavailable. Please use online payment.' });
     }
+    if (body.paymentMethod !== undefined && body.paymentMethod !== 'prepaid') return res.status(400).json({ error: 'Unknown payment method' });
 
-    const customer = normalizeCustomer(rawCustomer);
+    const customer = normalizeCustomer(body.customer);
     const customerError = validateCustomer(customer);
     if (customerError) return res.status(400).json({ error: customerError });
 
-    const cartResult = await validateCart(items, comboSelections);
-    if (cartResult === null) return res.status(400).json({ error: 'Invalid cart or combo selection' });
-
-    const subtotal = cartResult.subtotal;
-    const comboDiscount = cartResult.comboDiscount;
-
-    let hasCombo = comboSelections && comboSelections.length > 0;
-    let couponDiscount = 0;
-    if (coupon && hasCombo) {
-      const comboSlugs = new Set();
-      for (const sel of comboSelections) {
-        for (const slug of sel.slugs) comboSlugs.add(slug);
-      }
-      let regularSubtotal = 0;
-      for (const item of items) {
-        if (!comboSlugs.has(item.slug)) {
-          const product = await db.prepare('SELECT price FROM products WHERE slug = ? AND active = 1').get(item.slug);
-          if (product) regularSubtotal += product.price * item.qty;
-        }
-      }
-      if (regularSubtotal > 0) {
-        couponDiscount = await validateCoupon(coupon, regularSubtotal);
-        if (couponDiscount > regularSubtotal) couponDiscount = regularSubtotal;
-      }
-    } else if (coupon && !hasCombo) {
-      couponDiscount = await validateCoupon(coupon, subtotal);
-    }
-    const discount = comboDiscount + couponDiscount;
-    let total = Math.max(0, subtotal - discount);
-
+    const q = await quote(body, customer);
     const orderNumber = generateOrderNumber();
-
-    const orderItems = items.map(i => ({ slug: i.slug, qty: i.qty }));
-    const orderNotes = hasCombo ? JSON.stringify({ combos: comboSelections }) : '';
-
-    if (paymentMethod === 'cod') {
-      await db.prepare(
-        `INSERT INTO orders (order_number, status, payment_method, payment_status, customer_name, customer_email, customer_phone, shipping_address, shipping_city, shipping_state, shipping_pincode, items, subtotal, discount, total, coupon_used, notes)
-         VALUES (?, 'confirmed', 'cod', 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(
-        orderNumber,
-        customer.name, customer.email, customer.phone,
-        customer.address, customer.city, customer.state, customer.pincode,
-        JSON.stringify(orderItems),
-        subtotal, discount, total,
-        coupon || '', orderNotes
-      );
-
-      if (coupon) {
-        await db.prepare('UPDATE coupons SET current_uses = current_uses + 1 WHERE code = ?').run(coupon.toUpperCase());
-      }
-
-      const order = await db.prepare('SELECT * FROM orders WHERE order_number = ?').get(orderNumber);
-      handlePostOrder(order);
-
-      return res.json({
-        success: true,
-        orderNumber,
-        paymentMethod: 'cod',
-        total,
-      });
-    }
+    const orderItems = q.lines.map(l => ({ slug: l.slug, qty: l.qty, name: l.name, price: l.unit }));
+    const notes = q.offer ? JSON.stringify({
+      combos: [{ offerId: q.offer.id, title: q.offer.title, slugs: q.slugs, comboPrice: q.offer.combo_price }],
+      comboDiscount: q.saving, couponDiscount: q.couponSaving,
+    }) : '';
 
     const rzpOrder = await getRazorpay().orders.create({
-      amount: total,
+      amount: q.total,
       currency: 'INR',
       receipt: orderNumber,
       notes: {
-        items: JSON.stringify(orderItems),
-        coupon: coupon || '',
+        items: q.lines.map(l => `${l.slug} x${l.qty}`).join(', ').slice(0, 250),
+        coupon: q.couponCode,
         customer_name: customer.name,
         customer_phone: customer.phone,
       },
     });
+    if (rzpOrder.amount !== q.total) throw new Error('Razorpay order amount differs from the priced total');
 
     await db.prepare(
-      `INSERT INTO orders (order_number, razorpay_order_id, status, payment_method, payment_status, customer_name, customer_email, customer_phone, shipping_address, shipping_city, shipping_state, shipping_pincode, items, subtotal, discount, total, coupon_used, notes)
-       VALUES (?, ?, 'pending', 'prepaid', 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO orders (order_number, razorpay_order_id, status, payment_method, payment_status, customer_name, customer_email, customer_phone, shipping_address, shipping_city, shipping_state, shipping_pincode, items, subtotal, discount, combo_discount, coupon_discount, offer_id, total, coupon_used, notes)
+       VALUES (?, ?, 'pending', 'prepaid', 'unpaid', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     ).run(
       orderNumber, rzpOrder.id,
-      customer.name, customer.email, customer.phone,
-      customer.address, customer.city, customer.state, customer.pincode,
-      JSON.stringify(orderItems),
-      subtotal, discount, total,
-      coupon || '', orderNotes
+      customer.name, customer.email, customer.phone, customer.address, customer.city, customer.state, customer.pincode,
+      JSON.stringify(orderItems), q.subtotal, q.discount, q.saving, q.couponSaving, q.offer?.id ?? null, q.total, q.couponCode, notes
     );
 
     res.json({
@@ -229,168 +153,130 @@ router.post('/create-order', async (req, res) => {
       currency: rzpOrder.currency,
       keyId: process.env.RAZORPAY_KEY_ID,
       orderNumber,
-      prefill: {
-        name: customer.name,
-        email: customer.email,
-        contact: customer.phone,
-      },
+      prefill: { name: customer.name, email: customer.email, contact: customer.phone },
     });
   } catch (err) {
-    console.error('create-order error:', err);
+    if (err instanceof OrderError) return res.status(err.status).json({ error: err.message });
+    console.error('create-order error:', err?.message || err?.error?.description || 'unknown');
     res.status(500).json({ error: 'Could not create order' });
   }
 });
 
+function signatureMatches(secret, payload, signature) {
+  if (!secret || typeof signature !== 'string') return false;
+  const expected = crypto.createHmac('sha256', secret).update(payload).digest();
+  const given = Buffer.from(signature, 'hex');
+  return given.length === expected.length && crypto.timingSafeEqual(expected, given);
+}
+
+// Marks an order paid exactly once. Both the browser's /verify call and Razorpay's webhook come here; only the
+// first one gets the row back, so coupon and offer usage, the invoice and the notification can never run twice.
+async function confirmPayment(razorpayOrderId, paymentId) {
+  const order = await db.prepare(
+    `WITH paid AS (
+       UPDATE orders SET payment_status = 'paid', razorpay_payment_id = ?, paid_at = NOW(), updated_at = NOW(),
+         status = CASE WHEN status IN ('pending','failed') THEN 'confirmed' ELSE status END
+       WHERE razorpay_order_id = ? AND payment_status NOT IN ('paid','refunded','partially_refunded') RETURNING *
+     ), c AS (
+       UPDATE coupons SET current_uses = current_uses + 1 WHERE code = (SELECT coupon_used FROM paid WHERE coupon_used <> '') RETURNING id
+     ), o AS (
+       UPDATE offers SET current_uses = current_uses + 1 WHERE id = (SELECT offer_id FROM paid) RETURNING id
+     ) SELECT * FROM paid`
+  ).get(paymentId, razorpayOrderId);
+  if (order) inBackground(postOrder(order));
+  return order;
+}
+
+// On Vercel the function is frozen once the response is sent unless the work is registered with waitUntil.
+function inBackground(promise) {
+  const vercel = globalThis[Symbol.for('@vercel/request-context')]?.get?.();
+  if (vercel?.waitUntil) vercel.waitUntil(promise);
+}
+
 router.post('/verify', async (req, res) => {
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
-    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body || {};
+    if (![razorpay_order_id, razorpay_payment_id, razorpay_signature].every(v => typeof v === 'string' && v)) {
       return res.status(400).json({ error: 'Missing payment details' });
     }
-
-    const existing = await db.prepare('SELECT * FROM orders WHERE razorpay_order_id = ?').get(razorpay_order_id);
-    if (!existing) return res.status(404).json({ error: 'Order not found' });
-    if (existing.payment_status === 'paid') {
-      return res.json({ verified: true, orderId: razorpay_order_id, paymentId: razorpay_payment_id, orderNumber: existing.order_number, note: 'Already verified' });
-    }
-
-    const expected = crypto
-      .createHmac('sha256', process.env.RAZORPAY_KEY_SECRET)
-      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-      .digest('hex');
-
-    const expectedBuf = Buffer.from(expected, 'hex');
-    const signatureBuf = Buffer.from(razorpay_signature, 'hex');
-    if (expectedBuf.length !== signatureBuf.length || !crypto.timingSafeEqual(expectedBuf, signatureBuf)) {
+    if (!signatureMatches(process.env.RAZORPAY_KEY_SECRET, `${razorpay_order_id}|${razorpay_payment_id}`, razorpay_signature)) {
       return res.status(400).json({ error: 'Payment verification failed' });
     }
-
-    await db.prepare(
-      "UPDATE orders SET razorpay_payment_id = ?, status = 'confirmed', payment_status = 'paid', updated_at = NOW() WHERE razorpay_order_id = ? AND status = 'pending'"
-    ).run(razorpay_payment_id, razorpay_order_id);
-
-    if (existing.coupon_used) {
-      await db.prepare('UPDATE coupons SET current_uses = current_uses + 1 WHERE code = ?').run(existing.coupon_used);
-    }
-
-    const order = await db.prepare('SELECT * FROM orders WHERE razorpay_order_id = ?').get(razorpay_order_id);
-    handlePostOrder(order);
-
+    const order = await confirmPayment(razorpay_order_id, razorpay_payment_id)
+      || await db.prepare('SELECT order_number FROM orders WHERE razorpay_order_id = ?').get(razorpay_order_id);
+    if (!order) return res.status(404).json({ error: 'Order not found' });
     res.json({ verified: true, orderId: razorpay_order_id, paymentId: razorpay_payment_id, orderNumber: order.order_number });
   } catch (err) {
-    console.error('verify error:', err);
+    console.error('verify error:', err.message);
     res.status(500).json({ error: 'Verification failed' });
   }
 });
 
 router.post('/webhook', async (req, res) => {
   try {
-    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET;
-    if (!webhookSecret) {
-      return res.status(503).json({ error: 'Webhook not configured' });
-    }
-
-    const signature = req.headers['x-razorpay-signature'];
-    if (!signature) {
-      return res.status(400).json({ error: 'Missing signature header' });
-    }
-
+    const secret = process.env.RAZORPAY_WEBHOOK_SECRET;
+    if (!secret) return res.status(503).json({ error: 'Webhook not configured' });
     const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf-8') : typeof req.body === 'string' ? req.body : JSON.stringify(req.body);
-    const expected = crypto
-      .createHmac('sha256', webhookSecret)
-      .update(rawBody)
-      .digest('hex');
-
-    const expectedBuf = Buffer.from(expected, 'hex');
-    const signatureBuf = Buffer.from(signature, 'hex');
-    if (expectedBuf.length !== signatureBuf.length || !crypto.timingSafeEqual(expectedBuf, signatureBuf)) {
-      return res.status(400).json({ error: 'Invalid webhook signature' });
-    }
+    if (!signatureMatches(secret, rawBody, req.headers['x-razorpay-signature'])) return res.status(400).json({ error: 'Invalid webhook signature' });
 
     const event = JSON.parse(rawBody);
-    const eventId = event.payload?.payment?.entity?.id || event.payload?.refund?.entity?.id || `evt_${Date.now()}`;
-    const orderId = event.payload?.payment?.entity?.order_id;
-    const paymentId = event.payload?.payment?.entity?.id || event.payload?.refund?.entity?.payment_id;
-
-    const dup = await db.prepare('SELECT id FROM webhook_events WHERE event_id = ?').get(eventId);
-    if (dup) return res.json({ status: 'ok', note: 'duplicate' });
+    const payment = event.payload?.payment?.entity, refund = event.payload?.refund?.entity;
+    // One payment can fail and later be captured, so the event type is part of the key.
+    const eventId = String(req.headers['x-razorpay-event-id'] || `${event.event}:${refund?.id || payment?.id || crypto.createHash('sha256').update(rawBody).digest('hex')}`);
 
     await db.prepare(
-      'INSERT INTO webhook_events (event_id, event_type, razorpay_order_id, razorpay_payment_id, payload) VALUES (?, ?, ?, ?, ?)'
-    ).run(eventId, event.event, orderId || '', paymentId || '', rawBody);
+      'INSERT INTO webhook_events (event_id, event_type, razorpay_order_id, razorpay_payment_id, payload) VALUES (?, ?, ?, ?, ?) ON CONFLICT (event_id) DO NOTHING RETURNING id'
+    ).get(eventId, String(event.event), payment?.order_id || '', payment?.id || refund?.payment_id || '', rawBody);
+    const stored = await db.prepare('SELECT processed FROM webhook_events WHERE event_id = ?').get(eventId);
+    if (stored?.processed) return res.json({ status: 'ok', note: 'duplicate' });
 
-    switch (event.event) {
-      case 'payment.captured': {
-        const order = await db.prepare('SELECT * FROM orders WHERE razorpay_order_id = ?').get(orderId);
-        if (order && order.payment_status !== 'paid') {
-          await db.prepare(
-            "UPDATE orders SET status = 'confirmed', payment_status = 'paid', razorpay_payment_id = ?, updated_at = NOW() WHERE razorpay_order_id = ?"
-          ).run(paymentId, orderId);
-
-          const updated = await db.prepare('SELECT * FROM orders WHERE razorpay_order_id = ?').get(orderId);
-          handlePostOrder(updated);
-        }
-        break;
+    if (event.event === 'payment.captured' && payment?.order_id) {
+      const order = await db.prepare('SELECT id, total FROM orders WHERE razorpay_order_id = ?').get(payment.order_id);
+      if (order && (payment.amount !== order.total || payment.currency !== 'INR')) {
+        await db.prepare('INSERT INTO failed_jobs (job_type, order_id, error, payload) VALUES (?, ?, ?, ?)')
+          .run('payment_amount_mismatch', order.id, 'Captured amount differs from the order total', JSON.stringify({ paymentId: payment.id, amount: payment.amount, expected: order.total }));
+      } else if (order) {
+        await confirmPayment(payment.order_id, payment.id);
       }
-      case 'payment.failed': {
-        await db.prepare(
-          "UPDATE orders SET status = 'failed', payment_status = 'failed', updated_at = NOW() WHERE razorpay_order_id = ? AND status = 'pending'"
-        ).run(orderId);
-        break;
-      }
-      case 'refund.created': {
-        const refundPaymentId = event.payload.refund.entity.payment_id;
-        await db.prepare(
-          "UPDATE orders SET payment_status = 'refunded', updated_at = NOW() WHERE razorpay_payment_id = ?"
-        ).run(refundPaymentId);
-
-        const refundedOrder = await db.prepare('SELECT order_number FROM orders WHERE razorpay_payment_id = ?').get(refundPaymentId);
-        if (refundedOrder) {
-          updateOrderInSheet(refundedOrder.order_number, { payment_status: 'refunded' }).catch(() => {});
-        }
-        break;
-      }
+    } else if (event.event === 'payment.failed' && payment?.order_id) {
+      await db.prepare(
+        "UPDATE orders SET status = 'failed', payment_status = 'failed', updated_at = NOW() WHERE razorpay_order_id = ? AND status = 'pending' AND payment_status <> 'paid'"
+      ).run(payment.order_id);
+    } else if (event.event === 'refund.created' && refund?.payment_id) {
+      const partial = payment ? payment.amount_refunded < payment.amount : false;
+      const order = await db.prepare(
+        'UPDATE orders SET payment_status = ?, updated_at = NOW() WHERE razorpay_payment_id = ? RETURNING order_number'
+      ).get(partial ? 'partially_refunded' : 'refunded', refund.payment_id);
+      if (order) inBackground(updateOrderInSheet(order.order_number, { payment_status: 'refunded' }).catch(() => {}));
     }
 
     await db.prepare('UPDATE webhook_events SET processed = 1 WHERE event_id = ?').run(eventId);
     res.json({ status: 'ok' });
   } catch (err) {
-    console.error('webhook error:', err);
+    console.error('webhook error:', err.message);
     res.status(500).json({ error: 'Webhook processing failed' });
   }
 });
 
+// Order and invoice lookups need the order number plus the email or phone used on it.
+async function customerOrder(req) {
+  const { email, phone } = req.query;
+  if (!email && !phone) return { status: 400, error: 'Email or phone required for verification' };
+  const order = await db.prepare('SELECT * FROM orders WHERE order_number = ?').get(req.params.orderNumber);
+  const match = order && ((email && order.customer_email === String(email).trim().toLowerCase()) || (phone && order.customer_phone === String(phone).replace(/\s/g, '')));
+  return match ? { order } : { status: 404, error: 'We could not find an order with those details.' };
+}
+
 router.get('/order-status/:orderNumber', async (req, res) => {
   try {
-    const { orderNumber } = req.params;
-    const { email, phone } = req.query;
-
-    if (!email && !phone) {
-      return res.status(400).json({ error: 'Email or phone required for verification' });
-    }
-
-    const order = await db.prepare('SELECT * FROM orders WHERE order_number = ?').get(orderNumber);
-    if (!order) return res.status(404).json({ error: 'Order not found' });
-
-    const emailMatch = email && order.customer_email === email.trim().toLowerCase();
-    const phoneMatch = phone && order.customer_phone === phone.replace(/\s/g, '');
-    if (!emailMatch && !phoneMatch) {
-      return res.status(403).json({ error: 'Verification failed — email or phone does not match' });
-    }
-
-    const rawItems = JSON.parse(order.items || '[]');
-    const items = [];
-    for (const i of rawItems) {
-      const product = await db.prepare('SELECT name, price, image FROM products WHERE slug = ?').get(i.slug);
-      items.push({ slug: i.slug, qty: i.qty, name: product?.name || i.slug, price: product?.price || 0, image: product?.image || '' });
-    }
-
+    const { order, status, error } = await customerOrder(req);
+    if (!order) return res.status(status).json({ error });
     res.json({
       orderNumber: order.order_number,
       status: order.status,
       paymentMethod: order.payment_method,
       paymentStatus: order.payment_status,
-      items,
+      items: await orderItems(order),
       subtotal: order.subtotal,
       discount: order.discount,
       total: order.total,
@@ -400,52 +286,25 @@ router.get('/order-status/:orderNumber', async (req, res) => {
       createdAt: order.created_at,
     });
   } catch (err) {
-    console.error('order-status error:', err);
+    console.error('order-status error:', err.message);
     res.status(500).json({ error: 'Could not fetch order status' });
   }
 });
 
 router.get('/invoice/:orderNumber', async (req, res) => {
   try {
-    const { orderNumber } = req.params;
-    const { email, phone } = req.query;
-    if (!email && !phone) {
-      return res.status(400).json({ error: 'Email or phone required for verification' });
-    }
-    const order = await db.prepare('SELECT customer_email, customer_phone FROM orders WHERE order_number = ?').get(orderNumber);
-    if (!order) return res.status(404).json({ error: 'Order not found' });
-    const emailMatch = email && order.customer_email === email.trim().toLowerCase();
-    const phoneMatch = phone && order.customer_phone === phone.replace(/\s/g, '');
-    if (!emailMatch && !phoneMatch) {
-      return res.status(403).json({ error: 'Verification failed' });
-    }
-    const invoice = await db.prepare('SELECT pdf_data, invoice_number FROM invoices WHERE order_number = ?').get(orderNumber);
-    if (!invoice || !invoice.pdf_data) {
-      return res.status(404).json({ error: 'Invoice not found' });
-    }
-    const buffer = Buffer.from(invoice.pdf_data, 'base64');
+    const { order, status, error } = await customerOrder(req);
+    if (!order) return res.status(status).json({ error });
+    const invoice = await db.prepare('SELECT pdf_data FROM invoices WHERE order_number = ?').get(order.order_number);
+    if (!invoice?.pdf_data) return res.status(404).json({ error: 'Invoice not found' });
     res.setHeader('Content-Type', 'application/pdf');
-    res.setHeader('Content-Disposition', `attachment; filename="Invoice-${orderNumber}.pdf"`);
-    res.send(buffer);
+    res.setHeader('Content-Disposition', `attachment; filename="Invoice-${order.order_number}.pdf"`);
+    res.send(Buffer.from(invoice.pdf_data, 'base64'));
   } catch (err) {
-    console.error('invoice download error:', err);
+    console.error('invoice download error:', err.message);
     res.status(500).json({ error: 'Could not download invoice' });
   }
 });
-
-const _postOrderProcessed = new Set();
-
-async function resolveItems(order) {
-  try {
-    const items = JSON.parse(order.items);
-    const resolved = [];
-    for (const i of items) {
-      const product = await db.prepare('SELECT name, price FROM products WHERE slug = ?').get(i.slug);
-      resolved.push({ name: product?.name || i.slug, slug: i.slug, qty: i.qty, price: product?.price || 0 });
-    }
-    return resolved;
-  } catch { return []; }
-}
 
 async function notifyAppsScript(order, invoiceNumber) {
   const url = process.env.GOOGLE_APPS_SCRIPT_URL;
@@ -454,9 +313,7 @@ async function notifyAppsScript(order, invoiceNumber) {
     console.log('Apps Script: not configured — skipping notification for', order.order_number);
     return;
   }
-
-  const items = await resolveItems(order);
-
+  const items = (await orderItems(order)).map(({ name, slug, qty, price }) => ({ name, slug, qty, price }));
   const payload = {
     auth_token: token,
     action: 'newOrder',
@@ -487,59 +344,28 @@ async function notifyAppsScript(order, invoiceNumber) {
       couponCode: order.coupon_used || '',
     },
   };
-
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(30000),
-    });
-    const result = await response.json();
-    console.log(`Apps Script: ${order.order_number} →`, JSON.stringify(result));
-  } catch (err) {
-    console.error(`Apps Script: failed for ${order.order_number} —`, err.message);
-    await db.prepare(
-      "INSERT INTO failed_jobs (job_type, order_id, error, payload) VALUES (?, ?, ?, ?)"
-    ).run('apps_script', order.id, err.message, JSON.stringify({ order_number: order.order_number }));
-  }
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error(`Apps Script answered ${response.status}`);
+  await response.json();
 }
 
-function handlePostOrder(order) {
-  if (!order) return;
-  if (_postOrderProcessed.has(order.order_number)) return;
-  _postOrderProcessed.add(order.order_number);
-
-  (async () => {
-    try {
-      const existing = await db.prepare('SELECT id FROM invoices WHERE order_number = ?').get(order.order_number);
-      if (existing) {
-        console.log(`post-order: already processed ${order.order_number} — skipping`);
-        return;
-      }
-
-      let invoiceNumber = null;
-      if (order.payment_status === 'paid') {
-        try {
-          const result = await generateInvoice(order);
-          invoiceNumber = result?.invoiceNumber;
-        } catch (err) {
-          console.error('invoice generation error:', err.message);
-        }
-      }
-
-      await notifyAppsScript(order, invoiceNumber);
-    } catch (err) {
-      console.error('post-order automation error:', err);
-      try {
-        await db.prepare(
-          "INSERT INTO failed_jobs (job_type, order_id, error, payload) VALUES (?, ?, ?, ?)"
-        ).run('post_order', order.id, err.message, JSON.stringify({ order_number: order.order_number }));
-      } catch { /* best effort */ }
-    } finally {
-      setTimeout(() => _postOrderProcessed.delete(order.order_number), 60000);
+// Never throws: the payment is already confirmed, so a failure here is recorded for the admin panel instead.
+async function postOrder(order) {
+  const step = async (name, fn) => {
+    try { return await fn(); } catch (err) {
+      console.error(`post-order ${name} failed for ${order.order_number}:`, err.message);
+      await db.prepare('INSERT INTO failed_jobs (job_type, order_id, error, payload) VALUES (?, ?, ?, ?)')
+        .run(name, order.id, String(err.message).slice(0, 500), JSON.stringify({ order_number: order.order_number })).catch(() => {});
     }
-  })();
+  };
+  const existing = await step('invoice_lookup', () => db.prepare('SELECT invoice_number FROM invoices WHERE order_number = ?').get(order.order_number));
+  const invoice = existing || await step('invoice', () => generateInvoice(order));
+  await step('apps_script', () => notifyAppsScript(order, invoice?.invoiceNumber || invoice?.invoice_number));
 }
 
 export default router;

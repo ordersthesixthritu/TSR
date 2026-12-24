@@ -1,10 +1,4 @@
-import dotenv from 'dotenv';
-import path from 'path';
-import { fileURLToPath } from 'url';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.join(__dirname, '.env') });
-
+import './load-env.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -17,6 +11,8 @@ import instagramRoutes from './routes/instagram.js';
 import { processEmailQueue } from './services/notifications.js';
 
 const app = express();
+// Vercel puts the visitor's address in X-Forwarded-For. Without this every visitor shares one rate limit.
+app.set('trust proxy', 1);
 
 let _initPromise = null;
 export async function ensureInit() {
@@ -57,18 +53,24 @@ app.use(cors({
 app.use('/api/payments/webhook', express.raw({ type: 'application/json' }));
 app.use(express.json());
 
-const apiLimiter = rateLimit({ windowMs: 60_000, max: 100, standardHeaders: true, legacyHeaders: false });
+const apiLimiter = rateLimit({ windowMs: 60_000, max: 300, standardHeaders: true, legacyHeaders: false });
 const loginLimiter = rateLimit({ windowMs: 15 * 60_000, max: 5, message: { error: 'Too many login attempts — try again later' } });
+const formLimiter = rateLimit({ windowMs: 10 * 60_000, max: 8, message: { error: 'Too many messages in a short time. Please try again in a few minutes.' } });
+const couponLimiter = rateLimit({ windowMs: 10 * 60_000, max: 40, message: { error: 'Too many coupon attempts. Please try again in a few minutes.' } });
 const orderLimiter = rateLimit({ windowMs: 60_000, max: 10, message: { error: 'Too many requests — try again later' } });
 
 app.use('/api/', apiLimiter);
 app.use('/api/admin/login', loginLimiter);
 app.use('/api/payments/create-order', orderLimiter);
+app.use('/api/public/coupons/validate', couponLimiter);
+app.post(['/api/public/newsletter', '/api/public/contact', '/api/public/reviews', '/api/public/leads'], formLimiter);
 
 app.use('/api/payments', paymentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/public', publicRoutes);
 app.use('/api/instagram', instagramRoutes);
+
+app.get('/google-merchant-feed.tsv', (req, res, next) => { req.url = '/merchant-feed'; publicRoutes(req, res, next); });
 
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));
 
@@ -83,6 +85,14 @@ app.get('/api/cron/process-emails', async (req, res) => {
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
+});
+
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+app.use((err, _req, res, _next) => {
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid request' });
+  if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'That image is too large (4 MB maximum).' });
+  console.error('request error:', err.message);
+  res.status(500).json({ error: 'Something went wrong. Please try again.' });
 });
 
 export default app;

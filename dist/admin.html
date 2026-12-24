@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="robots" content="noindex, nofollow"/>
 <title>TSR Admin</title>
 <link rel="icon" href="/logo.png"/>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
@@ -76,6 +77,36 @@ tr:last-child td{border-bottom:none}
 .toast{position:fixed;bottom:20px;right:20px;background:var(--text);color:#fff;padding:12px 20px;border-radius:var(--radius);font-size:13px;z-index:200;animation:fadeIn .2s}
 @keyframes fadeIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:768px){.sidebar{width:100%;height:auto;position:static;display:flex;flex-wrap:wrap;padding:10px}.sidebar h1{width:100%;margin-bottom:8px}.sidebar a{padding:6px 12px;font-size:13px}.main{margin-left:0}.stats{grid-template-columns:1fr 1fr}.form-row{grid-template-columns:1fr}.topbar{flex-direction:column;align-items:flex-start}}
+[hidden]{display:none!important}
+button,select,input,textarea{font:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.login-box .err{min-height:18px}
+.nav-group{padding:16px 20px 4px;font-size:11px;letter-spacing:1.5px;color:var(--gold);text-transform:uppercase}
+.count:not(:empty){float:right;background:var(--gold);color:#fff;border-radius:10px;padding:0 7px;font-size:11px;line-height:18px}
+.stat{text-align:left;color:inherit}.stat .label,.stat .value{display:block}
+.table-wrap{overflow-x:auto;margin-bottom:24px}
+.muted,td small,.form-group small{color:var(--muted)}.note{font-size:13px;margin-bottom:16px;max-width:760px}
+.form-group small{display:block;margin-top:4px;font-size:12px}
+.err-text{color:var(--red);font-size:13px;min-height:18px}
+.sub{font-size:15px;margin:8px 0 12px}
+.link{background:none;border:0;font-weight:600;color:var(--text);text-decoration:underline;cursor:pointer}
+.actions{white-space:nowrap}.actions>*+*{margin-left:6px}.actions select{padding:4px 6px;border:1px solid var(--border);border-radius:var(--radius);font-size:12px}
+.badge{white-space:nowrap}
+.long{min-width:240px;max-width:460px;overflow-wrap:anywhere}
+.stars{color:var(--gold)}
+.thumb{width:44px;height:56px;object-fit:cover;border-radius:4px;display:block}
+.btn:disabled{opacity:.5;cursor:default}
+.modal{max-width:640px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:0 14px}.fields .form-group{grid-column:1/-1;min-width:0}.fields .half{grid-column:span 1}
+.checks{display:grid;grid-template-columns:1fr 1fr;gap:6px}.checks label{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:400;text-transform:none;letter-spacing:0;color:var(--text);margin:0;cursor:pointer}.checks input{width:auto}
+.images{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px}.images figure{width:84px;position:relative}.images img{width:84px;height:112px;object-fit:cover;border-radius:4px;border:1px solid var(--border);display:block}.images figcaption:not(:empty){position:absolute;top:4px;left:4px;background:var(--text);color:#fff;font-size:10px;padding:1px 6px;border-radius:8px}.images figure div{display:flex}.images figure button{flex:1;border:0;background:none;padding:6px 0;cursor:pointer}.images figure button:disabled{opacity:.25}
+.form-group .upload{display:inline-block;color:var(--text);text-transform:none;letter-spacing:0;font-size:12px;margin:0}
+.order-detail{margin-top:16px}.order-detail h4{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--gold);margin:18px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--border)}.order-detail .topbar{margin:0}
+.num{text-align:right}.sums{max-width:380px;margin-left:auto;font-size:13px}.sum{display:flex;justify-content:space-between;gap:16px;padding:3px 0}.sum.gold{color:var(--gold)}.sum.total{font-weight:700;font-size:15px;border-top:2px solid var(--text);margin-top:4px;padding-top:6px}
+.inline{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}.inline label{font-size:12px;color:var(--muted);display:grid;gap:4px}.inline input,.inline select{padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:14px;color:var(--text)}
+.pager{display:flex;justify-content:center;align-items:center;gap:16px;font-size:13px}
+@media(max-width:768px){.shell{display:block}.nav-group{display:none}.stats{gap:10px}.stat{padding:14px}.form-row,.search-bar{min-width:0}.sidebar .logout{margin:0;border:0;padding:0}.main{padding:16px}.order-detail .row{gap:10px}.order-detail .row .lbl{width:96px}input,select,textarea{font-size:16px!important}}
+@media(max-width:520px){.fields .half{grid-column:1/-1}}
 </style>
 </head>
 <body>
@@ -86,465 +117,304 @@ let token=localStorage.getItem('tsr-admin-token')||'';
 let currentPage='dashboard';
 let orderFilter='all';
 
-function $(sel,ctx){return(ctx||document).querySelector(sel)}
-function $$(sel,ctx){return[...(ctx||document).querySelectorAll(sel)]}
+const $=(sel,ctx=document)=>ctx.querySelector(sel);
+const $$=(sel,ctx=document)=>[...ctx.querySelectorAll(sel)];
+// Everything from the database goes through esc(): reviews and messages are written by the public.
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=paise=>'₹'+((paise||0)/100).toLocaleString('en-IN',{maximumFractionDigits:2});
+const fmtDate=iso=>iso?new Date(iso).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'—';
+const fmtDateTime=iso=>iso?fmtDate(iso)+' '+new Date(iso).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}):'—';
+const localDT=iso=>{if(!iso)return'';const d=new Date(iso);return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)};
+const badge=(text,color='grey')=>`<span class="badge ${color}">${esc(text)}</span>`;
+const statusBadge=s=>badge(s,{confirmed:'green',paid:'green',shipped:'blue',delivered:'green',pending:'yellow',failed:'red',cancelled:'red'}[s]);
+const payBadge=s=>badge(String(s).replace('_',' '),{paid:'green',unpaid:'yellow',pending:'yellow',failed:'red'}[s]);
+const imageUrl=src=>encodeURI(String(src||'').replace(/^(\/products\/.*)\.png$/,'$1.webp'));
 
-async function api(path,opts={}){
-  const headers={'Content-Type':'application/json',...(opts.headers||{})};
-  if(token)headers.Authorization='Bearer '+token;
-  const r=await fetch(API+path,{...opts,headers});
-  if(r.status===401){token='';localStorage.removeItem('tsr-admin-token');render();throw new Error('Unauthorized')}
-  if(opts.raw)return r;
-  const data=await r.json();
-  if(!r.ok)throw new Error(data.error||'Request failed');
+async function api(path,method='GET',body){
+  const file=body instanceof FormData;
+  const r=await fetch(API+path,{method,headers:{...(token&&{Authorization:'Bearer '+token}),...(body&&!file&&{'Content-Type':'application/json'})},body:file?body:body&&JSON.stringify(body)});
+  if(r.status===401&&path!=='/admin/login'){signOut();throw new Error('Please sign in again.')}
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(data.error||'Something went wrong. Please try again.');
   return data;
 }
-
-function money(paise){return'₹'+(paise/100).toLocaleString('en-IN',{minimumFractionDigits:0})}
-
-function toast(msg){
-  const el=document.createElement('div');el.className='toast';el.textContent=msg;
-  document.body.appendChild(el);setTimeout(()=>el.remove(),3000);
+async function download(path,name){
+  const r=await fetch(API+path,{headers:{Authorization:'Bearer '+token}});
+  if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Download failed');
+  saveFile(await r.blob(),name);
 }
+function saveFile(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+function saveCSV(rows,name){
+  const cell=v=>'"'+String(v??'').replace(/^[=+\-@\t]/,"'$&").replace(/"/g,'""')+'"';
+  saveFile(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'}),name);
+}
+function toast(msg){$$('.toast').forEach(t=>t.remove());const el=document.createElement('div');el.className='toast';el.setAttribute('role','status');el.textContent=msg;document.body.append(el);setTimeout(()=>el.remove(),4500)}
+// Runs an action from a button: no double clicks, and the outcome is always shown.
+async function act(btn,fn,done){
+  if(btn.disabled)return;btn.disabled=true;
+  try{const r=await fn();if(done)toast(done);return r===undefined?true:r}catch(e){toast(e.message);return false}finally{btn.disabled=false}
+}
+function signOut(){token='';localStorage.removeItem('tsr-admin-token');$$('.modal-overlay').forEach(m=>m.remove());render()}
 
+/* ---------- Sign in and layout ---------- */
+const PAGES={dashboard:['Dashboard',dashboardPage],orders:['Orders',ordersPage],products:['Products',productsPage,'Shop'],categories:['Categories',categoriesPage],offers:['Combo Offers',offersPage],coupons:['Coupons',couponsPage],reviews:['Reviews',reviewsPage,'Customers'],messages:['Messages',messagesPage],subscribers:['Newsletter',subscribersPage],leads:['Leads',leadsPage],settings:['System',settingsPage,'Other']};
 function render(){
   const root=$('#root');
-  if(!token){root.innerHTML=loginPage();bindLogin();return}
-  root.innerHTML=shell();
-  bindNav();
-  loadPage(currentPage);
+  if(!token){
+    root.innerHTML=`<div class="login-wrap"><form class="login-box"><h1>THE SIXTH RITU</h1><p>Admin Dashboard</p><input id="l-email" type="email" autocomplete="username" placeholder="Email" aria-label="Email" required/><input id="l-pass" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required/><button>Sign In</button><p class="err" role="alert"></p></form></div>`;
+    $('.login-box').onsubmit=async e=>{
+      e.preventDefault();const btn=$('button',e.target),err=$('.err');err.textContent='';btn.disabled=true;btn.textContent='Signing in...';
+      try{const d=await api('/admin/login','POST',{email:$('#l-email').value.trim(),password:$('#l-pass').value});token=d.token;localStorage.setItem('tsr-admin-token',token);render()}
+      catch(x){err.textContent=x.message;btn.disabled=false;btn.textContent='Sign In'}
+    };
+    return;
+  }
+  root.innerHTML=`<div class="shell"><nav class="sidebar" aria-label="Admin"><h1>THE SIXTH RITU</h1>${Object.entries(PAGES).map(([k,[label,,group]])=>`${group?`<p class="nav-group">${group}</p>`:''}<a href="#${k}" data-page="${k}">${label}<span class="count" data-count="${k}"></span></a>`).join('')}<div class="logout"><a href="#" id="logout-btn">Sign Out</a></div></nav><main class="main" id="page-content"></main></div>`;
+  $$('[data-page]').forEach(a=>{a.onclick=e=>{e.preventDefault();go(a.dataset.page)}});
+  $('#logout-btn').onclick=e=>{e.preventDefault();signOut()};
+  go(currentPage);
 }
-
-function loginPage(){
-  return`<div class="login-wrap"><div class="login-box"><h1>THE SIXTH RITU</h1><p>Admin Dashboard</p><input id="l-email" type="email" placeholder="Email"/><input id="l-pass" type="password" placeholder="Password"/><button id="l-btn">Sign In</button><p class="err" id="l-err"></p></div></div>`;
+async function go(page){
+  currentPage=page;
+  $$('[data-page]').forEach(a=>{const on=a.dataset.page===page;a.classList.toggle('active',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});
+  const el=document.createElement('div');el.innerHTML='<p class="muted">Loading...</p>';
+  const host=$('#page-content');if(!host)return;host.replaceChildren(el);
+  try{await PAGES[page][1](el)}catch(e){el.innerHTML=`<p class="err-text">${esc(e.message)}</p>`}
 }
+const topbar=(title,buttons='')=>`<div class="topbar"><h2>${esc(title)}</h2><div class="topbar-actions">${buttons}</div></div>`;
+const table=(heads,rows,empty)=>rows.length?`<div class="table-wrap"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`:`<p class="empty">${empty}</p>`;
+const setCount=(page,n)=>{const el=$(`[data-count="${page}"]`);if(el)el.textContent=n||''};
+// Binds every [data-NAME] button in a list to its record.
+const onRow=(el,name,rows,fn)=>$$(`[data-${name}]`,el).forEach(b=>{b.onclick=()=>fn(rows.find(r=>r.id==b.getAttribute('data-'+name)),b)});
+const removeRecord=(path,what,page)=>async(row,btn)=>{if(confirm(`Delete ${what(row)}? This cannot be undone.`)&&await act(btn,()=>api(`${path}/${row.id}`,'DELETE'),'Deleted'))go(page)};
 
-function bindLogin(){
-  const btn=$('#l-btn');if(!btn)return;
-  btn.onclick=async()=>{
-    const email=$('#l-email').value.trim();const pass=$('#l-pass').value;
-    if(!email||!pass){$('#l-err').textContent='Enter email and password';return}
-    btn.disabled=true;btn.textContent='Signing in...';
-    try{
-      const d=await api('/admin/login',{method:'POST',body:JSON.stringify({email,password:pass})});
-      token=d.token;localStorage.setItem('tsr-admin-token',token);render();
-    }catch(e){$('#l-err').textContent=e.message;btn.disabled=false;btn.textContent='Sign In'}
+/* ---------- One form for every record ---------- */
+// field: { k, label, type, hint, half, options, show(values) }
+function formModal(title,fields,values,onSave){
+  const overlay=document.createElement('div');overlay.className='modal-overlay';
+  const input=f=>{
+    const v=values[f.k],id='f-'+f.k,common=`id="${id}" name="${f.k}"`;
+    if(f.type==='area')return`<textarea ${common} rows="4">${esc(v)}</textarea>`;
+    if(f.type==='select')return`<select ${common}>${f.options.map(([o,l])=>`<option value="${esc(o)}"${String(o)===String(v??'')?' selected':''}>${esc(l)}</option>`).join('')}</select>`;
+    if(f.type==='products')return`<div class="checks" role="group" aria-label="${esc(f.label)}">${f.options.map(([o,l])=>`<label><input type="checkbox" name="${f.k}" value="${esc(o)}"${(v||[]).includes(o)?' checked':''}/> ${esc(l)}</label>`).join('')}</div>`;
+    if(f.type==='images')return`<div class="images" data-images></div><label class="btn btn-outline btn-sm upload">Add image<input type="file" accept="image/jpeg,image/png,image/webp" hidden/></label>`;
+    if(f.type==='rupees')return`<input ${common} type="number" min="0" step="0.01" inputmode="decimal" value="${v===undefined||v===null?'':v/100}"/>`;
+    if(f.type==='int')return`<input ${common} type="number" min="0" step="1" value="${esc(v??0)}"/>`;
+    if(f.type==='date')return`<input ${common} type="datetime-local" value="${localDT(v)}"/>`;
+    return`<input ${common} type="text" value="${esc(v)}"${f.locked?' disabled':''}/>`;
   };
-  $('#l-pass').onkeydown=e=>{if(e.key==='Enter')btn.click()};
+  overlay.innerHTML=`<form class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}" novalidate><h3>${esc(title)}</h3><div class="fields">${fields.map(f=>`<div class="form-group${f.half?' half':''}" data-field="${f.k}"><label for="f-${f.k}">${esc(f.label)}</label>${input(f)}${f.hint?`<small>${esc(f.hint)}</small>`:''}</div>`).join('')}</div><p class="err-text" role="alert"></p><div class="modal-actions"><button type="button" class="btn btn-outline" data-cancel>Cancel</button><button class="btn btn-primary">Save</button></div></form>`;
+  document.body.append(overlay);
+  const form=$('form',overlay),error=$('.err-text',form),imgField=fields.find(f=>f.type==='images');
+  let shots=imgField?[...(values[imgField.k]||[])]:[];
+  const collect=()=>Object.fromEntries(fields.filter(f=>!f.locked).map(f=>{
+    if(f.type==='images')return[f.k,shots];
+    if(f.type==='products')return[f.k,$$(`input[name="${f.k}"]:checked`,form).map(c=>c.value)];
+    const v=form.elements[f.k].value.trim();
+    if(f.type==='rupees')return[f.k,v===''?0:Math.round(Number(v)*100)];
+    if(f.type==='int')return[f.k,v===''?0:Number(v)];
+    if(f.type==='date')return[f.k,v?new Date(v).toISOString():null];
+    if(f.type==='select'&&f.options.every(([o])=>typeof o==='number'))return[f.k,Number(v)];
+    return[f.k,v];
+  }));
+  const reveal=()=>{const now=collect();fields.forEach(f=>{if(f.show)$(`[data-field="${f.k}"]`,form).hidden=!f.show(now)})};
+  const close=()=>{overlay.remove();removeEventListener('keydown',onKey)};
+  const onKey=e=>{if(e.key==='Escape')close()};
+  addEventListener('keydown',onKey);
+  form.addEventListener('change',reveal);reveal();
+  $('[data-cancel]',form).onclick=close;
+  if(imgField){
+    const paint=()=>{
+      const box=$('[data-images]',form);
+      box.innerHTML=shots.map((s,i)=>`<figure><img src="${esc(imageUrl(s))}" alt="Image ${i+1}"/><figcaption>${i?'':'Main'}</figcaption><div><button type="button" data-move="${i}" data-by="-1" aria-label="Move image ${i+1} earlier"${i?'':' disabled'}>&larr;</button><button type="button" data-drop="${i}" aria-label="Remove image ${i+1}">&times;</button><button type="button" data-move="${i}" data-by="1" aria-label="Move image ${i+1} later"${i<shots.length-1?'':' disabled'}>&rarr;</button></div></figure>`).join('');
+      $$('[data-move]',box).forEach(b=>{b.onclick=()=>{const i=+b.dataset.move,j=i+ +b.dataset.by;[shots[i],shots[j]]=[shots[j],shots[i]];paint()}});
+      $$('[data-drop]',box).forEach(b=>{b.onclick=()=>{shots.splice(+b.dataset.drop,1);paint()}});
+    };
+    paint();
+    const picker=$('input[type=file]',form);
+    picker.onchange=async()=>{
+      const f=picker.files[0];picker.value='';if(!f)return;error.textContent='Uploading image...';
+      try{const data=new FormData();data.append('file',await shrink(f),f.name.replace(/\.\w+$/,'')+'.webp');shots.push((await api('/admin/media/upload','POST',data)).path);error.textContent='';paint()}catch(e){error.textContent=e.message}
+    };
+  }
+  form.onsubmit=async e=>{
+    e.preventDefault();error.textContent='';const btn=$('.modal-actions .btn-primary',form);btn.disabled=true;
+    try{const r=await onSave(collect());close();toast(r&&r.note||'Saved');go(currentPage)}catch(x){error.textContent=x.message;btn.disabled=false}
+  };
+  $('input:not([disabled]),textarea,select',form)?.focus();
 }
+// Phone photos are far larger than the site needs: resize in the browser so pages stay fast.
+async function shrink(file){
+  const img=await createImageBitmap(file).catch(()=>{throw new Error('This file could not be read as an image.')});
+  const scale=Math.min(1,1600/Math.max(img.width,img.height)),c=document.createElement('canvas');
+  c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  const blob=await new Promise(ok=>c.toBlob(ok,'image/webp',.86));
+  if(!blob)throw new Error('This image could not be prepared for upload.');
+  return blob;
+}
+const yesNo=[[1,'Yes'],[0,'No']];
+const productOptions=async()=>(await api('/admin/products')).map(p=>[p.slug,p.name]);
 
-function shell(){
-  return`<div class="shell"><nav class="sidebar"><h1>THE SIXTH RITU</h1><a href="#" data-page="dashboard" class="${currentPage==='dashboard'?'active':''}">Dashboard</a><a href="#" data-page="orders" class="${currentPage==='orders'?'active':''}">Orders</a><a href="#" data-page="products" class="${currentPage==='products'?'active':''}">Products</a><div style="padding:16px 20px 4px;font-size:11px;letter-spacing:1.5px;color:var(--gold);text-transform:uppercase">Marketing</div><a href="#" data-page="offers" class="${currentPage==='offers'?'active':''}" style="padding-left:28px">Offers</a><a href="#" data-page="coupons" class="${currentPage==='coupons'?'active':''}" style="padding-left:28px">Coupons</a><a href="#" data-page="leads" class="${currentPage==='leads'?'active':''}">Leads</a><a href="#" data-page="settings" class="${currentPage==='settings'?'active':''}">Settings</a><div class="logout"><a href="#" id="logout-btn">Sign Out</a></div></nav><div class="main"><div id="page-content"></div></div></div>`;
-}
-
-function bindNav(){
-  $$('[data-page]').forEach(a=>{a.onclick=e=>{e.preventDefault();currentPage=a.dataset.page;render()}});
-  const lb=$('#logout-btn');if(lb)lb.onclick=e=>{e.preventDefault();token='';localStorage.removeItem('tsr-admin-token');render()};
-}
-
-async function loadPage(page){
-  const el=$('#page-content');if(!el)return;
-  el.innerHTML='<p style="color:var(--muted)">Loading...</p>';
-  try{
-    if(page==='dashboard')await dashboardPage(el);
-    else if(page==='orders')await ordersPage(el);
-    else if(page==='products')await productsPage(el);
-    else if(page==='coupons')await couponsPage(el);
-    else if(page==='offers')await offersPage(el);
-    else if(page==='leads')await leadsPage(el);
-    else if(page==='settings')await settingsPage(el);
-  }catch(e){el.innerHTML='<p style="color:var(--red)">'+e.message+'</p>'}
-}
-
-function statusBadge(s){
-  const map={confirmed:'green',paid:'green',shipped:'blue',delivered:'green',pending:'yellow',failed:'red',cancelled:'red',refunded:'grey'};
-  return'<span class="badge '+(map[s]||'grey')+'">'+s+'</span>';
-}
-function payBadge(s){
-  return'<span class="badge '+(s==='paid'?'green':s==='unpaid'?'yellow':'red')+'">'+s+'</span>';
-}
-function fmtDate(iso){if(!iso)return'—';const d=new Date(iso);return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}
-function fmtDateTime(iso){if(!iso)return'—';const d=new Date(iso);return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})+' '+d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}
-function esc(s){return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-function toLocalDT(iso){if(!iso)return '';const d=new Date(iso),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())}
-
+/* ---------- Dashboard ---------- */
 async function dashboardPage(el){
   const d=await api('/admin/dashboard');
-  el.innerHTML=`<div class="topbar"><h2>Dashboard</h2></div>
-  <div class="stats">
-    <div class="stat" data-goto="all"><div class="label">Total Orders</div><div class="value">${d.orders||0}</div></div>
-    <div class="stat" data-goto="pending"><div class="label">Pending</div><div class="value">${d.pending_orders||0}</div></div>
-    <div class="stat"><div class="label">Revenue</div><div class="value gold">${money(d.revenue||0)}</div></div>
-    <div class="stat"><div class="label">Products</div><div class="value">${d.products||0}</div></div>
-    <div class="stat"><div class="label">Leads</div><div class="value">${d.leads||0}</div></div>
-    <div class="stat"><div class="label">Reviews</div><div class="value">${d.reviews||0}</div></div>
-  </div>
-  <h3 style="margin-bottom:12px">Recent Orders</h3>
-  ${d.recent_orders&&d.recent_orders.length?'<table><thead><tr><th>Order</th><th>Customer</th><th>Total</th><th>Status</th><th>Date</th></tr></thead><tbody>'+d.recent_orders.map(o=>'<tr style="cursor:pointer" data-goto-order="'+o.id+'"><td><strong>'+o.order_number+'</strong></td><td>'+esc(o.customer_name)+'</td><td>'+money(o.total)+'</td><td>'+statusBadge(o.status)+'</td><td>'+fmtDate(o.created_at)+'</td></tr>').join('')+'</tbody></table>':'<p class="empty">No orders yet. Orders will appear here when customers place them.</p>'}`;
-  $$('[data-goto]',el).forEach(s=>{s.onclick=()=>{orderFilter=s.dataset.goto;currentPage='orders';render()}});
-  $$('[data-goto-order]',el).forEach(r=>{r.onclick=()=>{currentPage='orders';render();setTimeout(()=>viewOrder(r.dataset.gotoOrder),200)}});
+  setCount('messages',d.new_messages);setCount('reviews',d.reviews_waiting);setCount('settings',d.failed_jobs);
+  const cards=[['Orders to ship',d.to_ship,'orders','toship'],['Paid revenue',money(d.revenue),'orders','paid'],['All orders',d.orders,'orders','all'],['Unfinished checkouts',d.pending_orders,'orders','pending'],['New messages',d.new_messages,'messages'],['Reviews to approve',d.reviews_waiting,'reviews'],['Newsletter subscribers',d.subscribers,'subscribers'],['Leads',d.leads,'leads'],['Products on sale',d.products,'products']];
+  el.innerHTML=topbar('Dashboard')+`<div class="stats">${cards.map(([l,v,p,f])=>`<button class="stat" data-to="${p}" data-filter="${f||''}"><span class="label">${l}</span><span class="value">${esc(v)}</span></button>`).join('')}</div><h3 class="sub">Recent orders</h3>`+
+    table(['Order','Customer','Total','Payment','Status','Date'],d.recent_orders.map(o=>`<tr><td><button class="link" data-order="${o.id}">${esc(o.order_number)}</button></td><td>${esc(o.customer_name)}</td><td>${money(o.total)}</td><td>${payBadge(o.payment_status)}</td><td>${statusBadge(o.status)}</td><td>${fmtDate(o.created_at)}</td></tr>`),'No orders yet.');
+  $$('[data-to]',el).forEach(b=>{b.onclick=()=>{if(b.dataset.filter)orderFilter=b.dataset.filter;go(b.dataset.to)}});
+  $$('[data-order]',el).forEach(b=>{b.onclick=async()=>{orderFilter='all';await go('orders');viewOrder(b.dataset.order)}});
 }
 
-let allOrders=[];
-let productMap={};
-
+/* ---------- Orders ---------- */
+const itemsOf=json=>{try{return JSON.parse(json||'[]')}catch{return[]}};
 async function ordersPage(el){
-  const params=new URLSearchParams();
-  params.set('limit','200');
-  if(orderFilter==='today')params.set('date','today');
-  else if(orderFilter==='pending')params.set('status','pending');
-  else if(orderFilter==='paid')params.set('payment_status','paid');
-  else if(orderFilter==='cod')params.set('payment_method','cod');
-  else if(orderFilter==='failed'){params.set('status','failed');}
-
-  const d=await api('/admin/orders?'+params);
-  allOrders=d.orders||[];
-
-  try{const prods=await api('/admin/products');productMap={};prods.forEach(p=>{productMap[p.slug]=p.name})}catch{}
-
-  el.innerHTML=`<div class="topbar"><h2>Orders</h2>
-    <div class="topbar-actions">
-      <button class="btn btn-outline btn-sm" id="export-csv">Export CSV</button>
-      <button class="btn btn-outline btn-sm" id="refresh-orders">Refresh</button>
-    </div>
-  </div>
-  <div class="filter-tabs">
-    <span class="filter-tab${orderFilter==='all'?' active':''}" data-filter="all">All (${d.total||0})</span>
-    <span class="filter-tab${orderFilter==='today'?' active':''}" data-filter="today">Today</span>
-    <span class="filter-tab${orderFilter==='pending'?' active':''}" data-filter="pending">Pending</span>
-    <span class="filter-tab${orderFilter==='paid'?' active':''}" data-filter="paid">Paid</span>
-    <span class="filter-tab${orderFilter==='cod'?' active':''}" data-filter="cod">COD</span>
-    <span class="filter-tab${orderFilter==='failed'?' active':''}" data-filter="failed">Failed</span>
-  </div>
-  <div class="search-bar"><input id="order-search" placeholder="Search by order number, name, email, or phone..."/></div>
-  <div id="orders-table"></div>
-  <div id="order-detail-view" style="display:none"></div>`;
-
-  renderOrdersTable(allOrders);
-
-  $$('.filter-tab',el).forEach(t=>{t.onclick=()=>{orderFilter=t.dataset.filter;loadPage('orders')}});
-  $('#order-search').oninput=function(){
-    const q=this.value.toLowerCase();
-    const filtered=allOrders.filter(o=>(o.order_number||'').toLowerCase().includes(q)||(o.customer_name||'').toLowerCase().includes(q)||(o.customer_email||'').toLowerCase().includes(q)||(o.customer_phone||'').includes(q));
-    renderOrdersTable(filtered);
+  const filters={all:['All',{}],toship:['To ship',{payment_status:'paid'}],today:['Today',{date:'today'}],pending:['Unfinished',{status:'pending'}],paid:['Paid',{payment_status:'paid'}],cod:['COD (old)',{payment_method:'cod'}],failed:['Failed',{status:'failed'}]};
+  const [d,names]=await Promise.all([api('/admin/orders?'+new URLSearchParams({limit:200,...filters[orderFilter][1]})),productOptions().then(Object.fromEntries)]);
+  const orders=orderFilter==='toship'?d.orders.filter(o=>['confirmed','paid'].includes(o.status)):d.orders;
+  el.innerHTML=`<div data-list>${topbar('Orders','<button class="btn btn-outline btn-sm" id="export-csv">Export CSV</button><button class="btn btn-outline btn-sm" id="refresh">Refresh</button>')}<div class="filter-tabs">${Object.entries(filters).map(([k,[l]])=>`<button class="filter-tab${k===orderFilter?' active':''}" data-filter="${k}">${l}</button>`).join('')}</div><div class="search-bar"><input id="order-search" type="search" placeholder="Order number, name, email or phone" aria-label="Search orders"/></div><div id="orders-table"></div></div><div id="order-view" hidden></div>`;
+  const paint=q=>{
+    const rows=orders.filter(o=>[o.order_number,o.customer_name,o.customer_email,o.customer_phone].join(' ').toLowerCase().includes(q));
+    $('#orders-table',el).innerHTML=table(['Order','Customer','Items','Total','Payment','Status','Date',''],rows.map(o=>`<tr><td><strong>${esc(o.order_number)}</strong></td><td>${esc(o.customer_name)}<br><small>${esc(o.customer_phone)}</small></td><td>${itemsOf(o.items).map(i=>`${esc(i.name||names[i.slug]||i.slug)} &times;${esc(i.qty)}`).join('<br>')}</td><td><strong>${money(o.total)}</strong>${o.discount>0?`<br><small>-${money(o.discount)}</small>`:''}</td><td>${o.payment_method==='cod'?badge('COD','yellow'):badge('Prepaid','blue')} ${payBadge(o.payment_status)}</td><td>${statusBadge(o.status)}</td><td>${fmtDate(o.created_at)}</td><td><button class="btn btn-sm btn-primary" data-view="${o.id}">View</button></td></tr>`),'No orders here.');
+    $$('[data-view]',el).forEach(b=>{b.onclick=()=>viewOrder(b.dataset.view)});
   };
-  $('#export-csv').onclick=async()=>{
-    try{
-      const r=await api('/admin/orders/export/csv',{raw:true});
-      const blob=await r.blob();
-      const url=URL.createObjectURL(blob);
-      const a=document.createElement('a');a.href=url;a.download='tsr-orders.csv';a.click();
-      URL.revokeObjectURL(url);toast('CSV exported');
-    }catch(e){toast('Export failed: '+e.message)}
-  };
-  $('#refresh-orders').onclick=()=>loadPage('orders');
+  paint('');
+  $('#order-search',el).oninput=e=>paint(e.target.value.trim().toLowerCase());
+  $$('[data-filter]',el).forEach(b=>{b.onclick=()=>{orderFilter=b.dataset.filter;go('orders')}});
+  $('#refresh',el).onclick=()=>go('orders');
+  $('#export-csv',el).onclick=e=>act(e.target,()=>download('/admin/orders/export/csv','tsr-orders.csv'),'Orders exported');
 }
-
-function resolveItems(itemsJson){
-  try{
-    const items=JSON.parse(itemsJson||'[]');
-    return items.map(i=>({...i,name:productMap[i.slug]||i.slug}));
-  }catch{return[]}
-}
-
-function renderOrdersTable(orders){
-  const el=$('#orders-table');if(!el)return;
-  if(!orders.length){el.innerHTML='<p class="empty">No orders found'+(orderFilter!=='all'?' for this filter. Try "All" to see all orders.':'.')+' Orders appear here automatically when customers complete checkout.</p>';return}
-  el.innerHTML=`<table><thead><tr><th>Order</th><th>Customer</th><th>Phone</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th><th>Date</th><th></th></tr></thead><tbody>${orders.map(o=>{
-    const items=resolveItems(o.items);
-    const itemStr=items.map(i=>esc(i.name)+' &times;'+i.qty).join('<br>');
-    return'<tr><td><strong>'+o.order_number+'</strong></td><td>'+esc(o.customer_name)+'<br><small style="color:var(--muted)">'+esc(o.customer_email)+'</small></td><td style="white-space:nowrap">'+esc(o.customer_phone)+'</td><td>'+itemStr+'</td><td><strong>'+money(o.total)+'</strong>'+(o.discount>0?'<br><small style="color:var(--gold)">-'+money(o.discount)+'</small>':'')+'</td><td>'+(o.payment_method==='cod'?'<span class="badge yellow">COD</span>':'<span class="badge blue">Prepaid</span>')+'<br>'+payBadge(o.payment_status)+'</td><td>'+statusBadge(o.status)+'</td><td style="white-space:nowrap">'+fmtDate(o.created_at)+'</td><td><button class="btn btn-sm btn-primary" data-view-order="'+o.id+'">View</button></td></tr>'
-  }).join('')}</tbody></table>`;
-  $$('[data-view-order]',el).forEach(btn=>{btn.onclick=()=>viewOrder(btn.dataset.viewOrder)});
-}
-
 async function viewOrder(id){
-  const o=await api('/admin/orders/'+id);
-  const items=resolveItems(o.items);
-  const dv=$('#order-detail-view');const tbl=$('#orders-table');
-  if(tbl)tbl.style.display='none';if($('.search-bar'))$('.search-bar').style.display='none';if($('.filter-tabs'))$('.filter-tabs').style.display='none';
-  dv.style.display='block';
-
-  const itemRows=items.map(i=>'<tr><td>'+esc(i.name)+'</td><td style="text-align:center">'+i.qty+'</td><td style="text-align:right">'+money((i.price||0)*i.qty)+'</td></tr>').join('');
-
-  dv.innerHTML=`<button class="btn btn-outline" id="back-orders" style="margin-bottom:16px">&larr; Back to Orders</button>
-
-  <div class="order-detail">
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:8px">
-      <h3 style="margin:0">Order ${esc(o.order_number)}</h3>
-      <span style="color:var(--muted);font-size:12px">${fmtDateTime(o.created_at)}</span>
-    </div>
-
-    <div class="detail-section">
-      <h4>Order Status</h4>
-      <div class="row"><span class="lbl">Status</span><span>${statusBadge(o.status)}</span></div>
-      <div class="row"><span class="lbl">Payment Method</span><span>${o.payment_method==='cod'?'<span class="badge yellow">Cash on Delivery</span>':'<span class="badge blue">Prepaid (Online)</span>'}</span></div>
-      <div class="row"><span class="lbl">Payment Status</span><span>${payBadge(o.payment_status)}</span></div>
-    </div>
-
-    <div class="detail-section">
-      <h4>Customer Details</h4>
-      <div class="row"><span class="lbl">Name</span><span>${esc(o.customer_name)}</span></div>
-      <div class="row"><span class="lbl">Email</span><span>${esc(o.customer_email)}</span></div>
-      <div class="row"><span class="lbl">Mobile Number</span><span><strong>${esc(o.customer_phone)}</strong></span></div>
-      <div class="row"><span class="lbl">Delivery Address</span><span>${esc(o.shipping_address)}<br>${esc(o.shipping_city)}, ${esc(o.shipping_state)} — ${esc(o.shipping_pincode)}</span></div>
-    </div>
-
-    <div class="detail-section">
-      <h4>Ordered Products</h4>
-      <table class="item-table"><thead><tr><th style="text-align:left">Product</th><th style="text-align:center">Qty</th><th style="text-align:right">Amount</th></tr></thead><tbody>${itemRows}</tbody></table>
-      <div style="text-align:right;padding:8px;border-top:1px solid var(--border)">
-        <div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:var(--muted)">Subtotal</span><span>${money(o.subtotal)}</span></div>
-        ${(()=>{let comboInfo='';try{const n=JSON.parse(o.notes||'{}');if(n.combos&&n.combos.length){comboInfo=n.combos.map(c=>'<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:var(--gold)">Combo: '+esc(c.title)+' ('+c.slugs.join(', ')+')</span><span style="color:var(--gold)">'+money(c.comboPrice)+'</span></div>').join('');if(n.comboDiscount)comboInfo+='<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:var(--gold)">Combo Savings</span><span style="color:var(--gold)">-'+money(n.comboDiscount)+'</span></div>'}}catch{}return comboInfo})()}
-        ${o.discount>0?'<div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:var(--gold)">Discount'+(o.coupon_used?' ('+esc(o.coupon_used)+')':'')+'</span><span style="color:var(--gold)">-'+money(o.discount)+'</span></div>':''}
-        <div style="display:flex;justify-content:space-between;padding:2px 0"><span style="color:var(--muted)">Shipping</span><span>Complimentary</span></div>
-        <div style="display:flex;justify-content:space-between;padding:4px 0;font-weight:700;font-size:15px;border-top:2px solid var(--text)"><span>Total</span><span>${money(o.total)}</span></div>
-      </div>
-    </div>
-
-    <div class="detail-section">
-      <h4>Payment & Tracking</h4>
-      ${o.razorpay_order_id?'<div class="row"><span class="lbl">Razorpay Order ID</span><span style="font-family:monospace;font-size:12px">'+esc(o.razorpay_order_id)+'</span></div>':''}
-      ${o.razorpay_payment_id?'<div class="row"><span class="lbl">Razorpay Payment ID</span><span style="font-family:monospace;font-size:12px">'+esc(o.razorpay_payment_id)+'</span></div>':''}
-      ${o.invoice_number?'<div class="row"><span class="lbl">Invoice Number</span><span>'+esc(o.invoice_number)+' <a href="/api/payments/invoice/'+esc(o.order_number)+'" target="_blank" class="btn btn-sm btn-outline" style="margin-left:8px">Download PDF</a></span></div>':''}
-      <div class="row"><span class="lbl">Invoice Actions</span><span>${o.invoice_number?'<button class="btn btn-sm btn-outline" id="resend-invoice">Resend Invoice Email</button>':'<button class="btn btn-sm btn-gold" id="gen-invoice">Generate Invoice</button>'}</span></div>
-      <div class="row"><span class="lbl">Tracking Number</span><span>${o.tracking_number||'<span style="color:var(--muted)">Not set</span>'}</span></div>
-      <div class="row"><span class="lbl">Courier</span><span>${o.courier||'<span style="color:var(--muted)">Not set</span>'}</span></div>
-    </div>
-  </div>
-
-  <div class="order-detail">
-    <h4 style="margin-bottom:12px">Update Order</h4>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end">
-      <div class="form-group" style="margin:0"><label>Order Status</label><select id="status-sel">${['pending','confirmed','paid','shipped','delivered','cancelled','refunded'].map(s=>'<option'+(s===o.status?' selected':'')+'>'+s+'</option>').join('')}</select></div>
-      <button class="btn btn-primary btn-sm" id="save-status">Update Status</button>
-    </div>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">
-      <div class="form-group" style="margin:0"><label>Payment Status</label><select id="pay-status-sel">${['pending','paid','failed','refunded'].map(s=>'<option'+(s===o.payment_status?' selected':'')+'>'+s+'</option>').join('')}</select></div>
-      <button class="btn btn-primary btn-sm" id="save-pay-status">Update Payment Status</button>
-    </div>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-top:12px">
-      <div class="form-group" style="margin:0"><label>Tracking Number</label><input id="track-num" value="${esc(o.tracking_number||'')}" placeholder="e.g. AW12345678"/></div>
-      <div class="form-group" style="margin:0"><label>Courier</label><input id="track-courier" value="${esc(o.courier||'')}" placeholder="e.g. Delhivery"/></div>
-      <button class="btn btn-primary btn-sm" id="save-track">Update Tracking</button>
-    </div>
-  </div>`;
-
-  $('#back-orders').onclick=()=>{dv.style.display='none';if(tbl)tbl.style.display='';if($('.search-bar'))$('.search-bar').style.display='';if($('.filter-tabs'))$('.filter-tabs').style.display=''};
-  const genBtn=$('#gen-invoice');if(genBtn)genBtn.onclick=async()=>{try{await api('/admin/orders/'+id+'/invoice',{method:'POST',body:JSON.stringify({action:'generate'})});toast('Invoice generated and emailed');viewOrder(id)}catch(e){toast(e.message)}};
-  const resendBtn=$('#resend-invoice');if(resendBtn)resendBtn.onclick=async()=>{try{await api('/admin/orders/'+id+'/invoice',{method:'POST',body:JSON.stringify({action:'resend'})});toast('Invoice email resent');viewOrder(id)}catch(e){toast(e.message)}};
-  $('#save-status').onclick=async()=>{
-    try{await api('/admin/orders/'+id+'/status',{method:'PUT',body:JSON.stringify({status:$('#status-sel').value})});toast('Status updated');viewOrder(id)}catch(e){toast(e.message)}
-  };
-  $('#save-pay-status').onclick=async()=>{
-    try{await api('/admin/orders/'+id+'/payment-status',{method:'PUT',body:JSON.stringify({payment_status:$('#pay-status-sel').value})});toast('Payment status updated');viewOrder(id)}catch(e){toast(e.message)}
-  };
-  $('#save-track').onclick=async()=>{
-    const tn=$('#track-num').value.trim();const cr=$('#track-courier').value.trim();
-    if(!tn){toast('Enter tracking number');return}
-    try{await api('/admin/orders/'+id+'/tracking',{method:'PUT',body:JSON.stringify({tracking_number:tn,courier:cr})});toast('Tracking updated');viewOrder(id)}catch(e){toast(e.message)}
-  };
+  const host=$('#order-view');if(!host)return;
+  let o;try{o=await api('/admin/orders/'+id)}catch(e){return toast(e.message)}
+  let combos=[];try{combos=JSON.parse(o.notes||'{}').combos||[]}catch{}
+  const row=(l,v)=>`<div class="row"><span class="lbl">${l}</span><span>${v}</span></div>`,line=(l,v,c='')=>`<div class="sum ${c}"><span>${l}</span><span>${v}</span></div>`;
+  const combo=o.combo_discount||0,coupon=o.discount-combo;
+  $('[data-list]').hidden=true;host.hidden=false;
+  host.innerHTML=`<button class="btn btn-outline" data-back>&larr; Back to orders</button>
+  <section class="order-detail"><div class="topbar"><h3>Order ${esc(o.order_number)}</h3><span class="muted">${fmtDateTime(o.created_at)}</span></div>
+    <h4>Status</h4>${row('Order',statusBadge(o.status))}${row('Payment',`${o.payment_method==='cod'?'Cash on Delivery':'Prepaid (online)'} ${payBadge(o.payment_status)}`)}
+    <h4>Customer</h4>${row('Name',esc(o.customer_name))}${row('Email',esc(o.customer_email))}${row('Mobile',esc(o.customer_phone))}${row('Address',`${esc(o.shipping_address)}<br>${esc(o.shipping_city)}, ${esc(o.shipping_state)} ${esc(o.shipping_pincode)}`)}
+    <h4>Items</h4><table class="item-table"><tbody>${o.items.map(i=>`<tr><td>${esc(i.name)}</td><td>${esc(i.qty)} &times; ${money(i.price)}</td><td class="num">${money(i.price*i.qty)}</td></tr>`).join('')}</tbody></table>
+    <div class="sums">${line('Subtotal',money(o.subtotal))}${combo?line(`${esc(combos[0]?.title||'Combo')} (${esc((combos[0]?.slugs||[]).join(', '))})`,'-'+money(combo),'gold'):''}${coupon>0?line(`Discount${o.coupon_used?` (${esc(o.coupon_used)})`:''}`,'-'+money(coupon),'gold'):''}${line('Shipping','Complimentary')}${line('Total',money(o.total),'total')}</div>
+    <h4>Payment and delivery</h4>${o.razorpay_order_id?row('Razorpay order',`<code>${esc(o.razorpay_order_id)}</code>`):''}${o.razorpay_payment_id?row('Razorpay payment',`<code>${esc(o.razorpay_payment_id)}</code>`):''}${row('Invoice',o.invoice_number?`${esc(o.invoice_number)} <button class="btn btn-sm btn-outline" data-pdf>Download PDF</button> <button class="btn btn-sm btn-outline" data-invoice="resend">Email it again</button>`:'<button class="btn btn-sm btn-gold" data-invoice="generate">Create invoice</button>')}
+  </section>
+  <section class="order-detail"><h4>Update order</h4><div class="inline">
+    <label>Order status<select data-status>${['pending','confirmed','paid','shipped','delivered','cancelled','refunded'].map(s=>`<option${s===o.status?' selected':''}>${s}</option>`).join('')}</select></label><button class="btn btn-primary btn-sm" data-save="status">Save status</button>
+    <label>Payment status<select data-pay>${['unpaid','pending','paid','failed','partially_refunded','refunded'].map(s=>`<option value="${s}"${s===o.payment_status?' selected':''}>${s.replace('_',' ')}</option>`).join('')}</select></label><button class="btn btn-primary btn-sm" data-save="payment-status">Save payment</button>
+    <label>Tracking number<input data-track value="${esc(o.tracking_number)}"/></label><label>Courier<input data-courier value="${esc(o.courier)}"/></label><button class="btn btn-primary btn-sm" data-save="tracking">Save tracking</button></div></section>`;
+  scrollTo(0,0);
+  $('[data-back]',host).onclick=()=>go('orders');
+  $('[data-pdf]',host)?.addEventListener('click',e=>act(e.target,()=>download(`/admin/orders/${id}/invoice`,`Invoice-${o.order_number}.pdf`)));
+  $('[data-invoice]',host).onclick=async e=>{const action=e.target.dataset.invoice;if(!confirm(`This ${action==='resend'?'emails the invoice':'creates a numbered tax invoice and emails it'} to ${o.customer_email}. Continue?`))return;if(await act(e.target,()=>api(`/admin/orders/${id}/invoice`,'POST',{action}),'Done'))viewOrder(id)};
+  const bodies={status:()=>({status:$('[data-status]',host).value}),'payment-status':()=>({payment_status:$('[data-pay]',host).value}),tracking:()=>({tracking_number:$('[data-track]',host).value.trim(),courier:$('[data-courier]',host).value.trim()})};
+  $$('[data-save]',host).forEach(b=>{b.onclick=async()=>{if(await act(b,()=>api(`/admin/orders/${id}/${b.dataset.save}`,'PUT',bodies[b.dataset.save]()),'Order updated'))viewOrder(id)}});
 }
 
+/* ---------- Products ---------- */
 async function productsPage(el){
-  const products=await api('/admin/products');
-  el.innerHTML=`<div class="topbar"><h2>Products (${products.length})</h2></div><table><thead><tr><th>Image</th><th>Name</th><th>Slug</th><th>Price</th><th>Gender</th><th>Active</th><th></th></tr></thead><tbody>${products.map(p=>'<tr><td><img src="'+p.image+'" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:4px"/></td><td><strong>'+esc(p.name)+'</strong><br><small style="color:var(--muted)">'+esc(p.subtitle)+'</small></td><td>'+p.slug+'</td><td>'+money(p.price)+'</td><td>'+(p.gender||'—')+'</td><td>'+(p.active?'<span class="badge green">Yes</span>':'<span class="badge red">No</span>')+'</td><td><button class="btn btn-sm btn-outline" data-edit-prod="'+p.id+'">Edit</button></td></tr>').join('')}</tbody></table>`;
-  $$('[data-edit-prod]',el).forEach(btn=>{btn.onclick=()=>editProduct(btn.dataset.editProd,products)});
+  const [rows,cats]=await Promise.all([api('/admin/products'),api('/admin/categories')]);
+  const cat=Object.fromEntries(cats.map(c=>[c.id,c.name]));
+  el.innerHTML=topbar(`Products (${rows.length})`,'<button class="btn btn-primary" data-new>+ New product</button>')+table(['','Name','Category','Price','Stock','Shown on site',''],rows.map(p=>`<tr><td><img class="thumb" src="${esc(imageUrl(p.gallery[0]))}" alt="" loading="lazy"/></td><td><strong>${esc(p.name)}</strong><br><small>${esc(p.subtitle)}</small></td><td>${esc(cat[p.category_id]||'—')}</td><td>${money(p.price)}</td><td>${p.in_stock?badge('In stock','green'):badge('Sold out','red')}</td><td>${p.active?badge('Shown','green'):badge('Hidden')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${p.id}">Edit</button><button class="btn btn-sm btn-outline" data-stock="${p.id}">${p.in_stock?'Mark sold out':'Mark in stock'}</button><button class="btn btn-sm btn-danger" data-del="${p.id}">Delete</button></td></tr>`),'No products yet.');
+  const fields=isNew=>[
+    {k:'name',label:'Name',half:1},{k:'price',label:'Price (₹, GST included)',type:'rupees',half:1},
+    {k:'slug',label:'Web address',hint:isNew?'Small letters, numbers and hyphens, for example dark-monsoon. It cannot be changed later.':'thesixthritu.in/product/… (fixed, because orders and Google links use it)',locked:!isNew},
+    {k:'active',label:'Show on website',type:'select',options:yesNo,half:1},{k:'in_stock',label:'In stock',type:'select',options:yesNo,half:1},
+    {k:'gallery',label:'Images',type:'images',hint:'The first image is the main one. Portrait images (3:4) look best.'},
+    {k:'subtitle',label:'Subtitle'},{k:'character',label:'Character',half:1},{k:'mood',label:'Mood',half:1},{k:'notes',label:'Key notes'},{k:'description',label:'Description',type:'area'},
+    {k:'gender',label:'Made for',type:'select',options:[['','Not set'],['Male','Him'],['Female','Her'],['Unisex','Unisex']],half:1},{k:'category_id',label:'Category',type:'select',options:[['','None'],...cats.map(c=>[String(c.id),c.name])],half:1},{k:'sort_order',label:'Position in shop',type:'int',half:1}];
+  $('[data-new]',el).onclick=()=>formModal('New product',fields(true),{active:0,in_stock:1,gallery:[],sort_order:rows.length+1},v=>api('/admin/products','POST',v));
+  onRow(el,'edit',rows,p=>formModal(`Edit ${p.name}`,fields(false),p,async v=>{
+    if(v.price!==p.price&&!confirm(`Change the price customers pay from ${money(p.price)} to ${money(v.price)}? It takes effect immediately.`))throw new Error('Price change cancelled.');
+    return api('/admin/products/'+p.id,'PUT',v);
+  }));
+  onRow(el,'stock',rows,async(p,b)=>{if(await act(b,()=>api('/admin/products/'+p.id,'PUT',{in_stock:p.in_stock?0:1}),'Updated'))go('products')});
+  onRow(el,'del',rows,removeRecord('/admin/products',p=>p.name,'products'));
 }
 
-async function editProduct(id,products){
-  const p=products.find(x=>x.id==id);if(!p)return;
-  const overlay=document.createElement('div');overlay.className='modal-overlay';
-  overlay.innerHTML=`<div class="modal"><h3>Edit ${esc(p.name)}</h3><div class="form-row"><div class="form-group"><label>Price (paise)</label><input id="ep-price" type="number" value="${p.price}"/></div><div class="form-group"><label>Gender</label><select id="ep-gender"><option value=""${!p.gender?' selected':''}>—</option><option value="Male"${p.gender==='Male'?' selected':''}>Male</option><option value="Female"${p.gender==='Female'?' selected':''}>Female</option><option value="Unisex"${p.gender==='Unisex'?' selected':''}>Unisex</option></select></div><div class="form-group"><label>Active</label><select id="ep-active"><option value="1"${p.active?' selected':''}>Yes</option><option value="0"${!p.active?' selected':''}>No</option></select></div></div><div class="modal-actions"><button class="btn btn-outline" id="ep-cancel">Cancel</button><button class="btn btn-primary" id="ep-save">Save</button></div></div>`;
-  document.body.appendChild(overlay);
-  $('#ep-cancel').onclick=()=>overlay.remove();
-  overlay.onclick=e=>{if(e.target===overlay)overlay.remove()};
-  $('#ep-save').onclick=async()=>{
-    try{await api('/admin/products/'+id,{method:'PUT',body:JSON.stringify({price:parseInt($('#ep-price').value),gender:$('#ep-gender').value,active:parseInt($('#ep-active').value)})});overlay.remove();toast('Product updated');loadPage('products')}catch(e){toast(e.message)}
-  };
+/* ---------- Categories ---------- */
+async function categoriesPage(el){
+  const rows=await api('/admin/categories');
+  el.innerHTML=topbar(`Categories (${rows.length})`,'<button class="btn btn-primary" data-new>+ New category</button>')+table(['Name','Web address','Products','Active',''],rows.map(c=>`<tr><td><strong>${esc(c.name)}</strong><br><small>${esc(c.description)}</small></td><td>${esc(c.slug)}</td><td>${c.products}</td><td>${c.active?badge('Yes','green'):badge('No')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${c.id}">Edit</button><button class="btn btn-sm btn-danger" data-del="${c.id}">Delete</button></td></tr>`),'No categories yet.');
+  const fields=isNew=>[{k:'name',label:'Name'},{k:'slug',label:'Web address',locked:!isNew,hint:isNew?'Small letters, numbers and hyphens. It cannot be changed later.':''},{k:'description',label:'Description',type:'area'},{k:'sort_order',label:'Position',type:'int',half:1},{k:'active',label:'Active',type:'select',options:yesNo,half:1}];
+  $('[data-new]',el).onclick=()=>formModal('New category',fields(true),{active:1,sort_order:rows.length+1},v=>api('/admin/categories','POST',v));
+  onRow(el,'edit',rows,c=>formModal(`Edit ${c.name}`,fields(false),c,v=>api('/admin/categories/'+c.id,'PUT',v)));
+  onRow(el,'del',rows,removeRecord('/admin/categories',c=>c.name,'categories'));
 }
 
-async function couponsPage(el){
-  const coupons=await api('/admin/coupons');
-  const now=new Date();
-  function couponStatus(c){
-    if(!c.active)return'<span class="badge grey">Inactive</span>';
-    if(c.starts_at&&new Date(c.starts_at)>now)return'<span class="badge yellow">Scheduled</span>';
-    if(c.expires_at&&new Date(c.expires_at)<now)return'<span class="badge red">Expired</span>';
-    if(c.max_uses>0&&c.current_uses>=c.max_uses)return'<span class="badge red">Used Up</span>';
-    return'<span class="badge green">Active</span>';
-  }
-  el.innerHTML=`<div class="topbar"><h2>Coupons (${coupons.length})</h2><button class="btn btn-primary" id="add-coupon">+ New Coupon</button></div><table><thead><tr><th>Code</th><th>Discount</th><th>Type</th><th>Min Cart</th><th>Usage</th><th>Status</th><th>Valid Period</th><th></th></tr></thead><tbody>${coupons.length?coupons.map(c=>'<tr><td><strong>'+c.code+'</strong></td><td>'+(c.discount_type==='percentage'?c.discount_amount+'%':money(c.discount_amount))+'</td><td>'+(c.discount_type==='percentage'?'Percentage':'Fixed')+(c.max_discount>0?' (max '+money(c.max_discount)+')':'')+'</td><td>'+(c.min_cart>0?money(c.min_cart):'—')+'</td><td>'+c.current_uses+(c.max_uses>0?' / '+c.max_uses:'')+'</td><td>'+couponStatus(c)+'</td><td>'+(c.starts_at?fmtDate(c.starts_at):'—')+' to '+(c.expires_at?fmtDate(c.expires_at):'No end')+'</td><td><button class="btn btn-sm btn-outline" data-edit-coupon="'+c.id+'">Edit</button> <button class="btn btn-sm btn-danger" data-del-coupon="'+c.id+'">Delete</button></td></tr>').join(''):'<tr><td colspan="8" class="empty">No coupons yet</td></tr>'}</tbody></table>`;
-  $('#add-coupon').onclick=()=>couponModal(null);
-  $$('[data-edit-coupon]',el).forEach(btn=>{btn.onclick=()=>couponModal(coupons.find(c=>c.id==btn.dataset.editCoupon))});
-  $$('[data-del-coupon]',el).forEach(btn=>{btn.onclick=async()=>{if(!confirm('Delete this coupon?'))return;try{await api('/admin/coupons/'+btn.dataset.delCoupon,{method:'DELETE'});toast('Coupon deleted');loadPage('coupons')}catch(e){toast(e.message)}}});
+/* ---------- Offers and coupons ---------- */
+function runState(r,ends){
+  const now=Date.now();
+  if(!r.active)return badge('Off');
+  if(r.starts_at&&new Date(r.starts_at)>now)return badge('Scheduled','yellow');
+  if(r[ends]&&new Date(r[ends])<now)return badge('Ended','red');
+  if(r.max_uses>0&&r.current_uses>=r.max_uses)return badge('Used up','red');
+  return badge('Live','green');
 }
-
-function couponModal(existing){
-  const overlay=document.createElement('div');overlay.className='modal-overlay';
-  overlay.innerHTML=`<div class="modal"><h3>${existing?'Edit Coupon':'New Coupon'}</h3><div class="form-row"><div class="form-group"><label>Code</label><input id="cm-code" value="${existing?existing.code:''}"/></div><div class="form-group"><label>Discount Type</label><select id="cm-type"><option value="fixed"${existing&&existing.discount_type!=='percentage'?' selected':''}>Fixed Amount (₹)</option><option value="percentage"${existing&&existing.discount_type==='percentage'?' selected':''}>Percentage (%)</option></select></div></div><div class="form-row"><div class="form-group"><label id="cm-amt-label">Discount Amount (paise)</label><input id="cm-amount" type="number" value="${existing?existing.discount_amount:'0'}"/></div><div class="form-group"><label>Max Discount (paise, 0=unlimited)</label><input id="cm-maxdisc" type="number" value="${existing?existing.max_discount||0:0}"/></div></div><div class="form-row"><div class="form-group"><label>Min Cart (paise)</label><input id="cm-mincart" type="number" value="${existing?existing.min_cart:0}"/></div><div class="form-group"><label>Max Uses (0=unlimited)</label><input id="cm-maxuses" type="number" value="${existing?existing.max_uses:0}"/></div></div><div class="form-row"><div class="form-group"><label>Starts At (optional)</label><input id="cm-starts" type="date" value="${existing&&existing.starts_at?existing.starts_at.slice(0,10):''}"/></div><div class="form-group"><label>Expires At (optional)</label><input id="cm-expires" type="date" value="${existing&&existing.expires_at?existing.expires_at.slice(0,10):''}"/></div></div><div class="form-group"><label>Active</label><select id="cm-active"><option value="1"${!existing||existing.active?' selected':''}>Yes</option><option value="0"${existing&&!existing.active?' selected':''}>No</option></select></div><div class="modal-actions"><button class="btn btn-outline" id="cm-cancel">Cancel</button><button class="btn btn-primary" id="cm-save">${existing?'Update':'Create'}</button></div></div>`;
-  document.body.appendChild(overlay);
-  const typeSel=$('#cm-type');
-  typeSel.onchange=()=>{$('#cm-amt-label').textContent=typeSel.value==='percentage'?'Discount Percentage (%)':'Discount Amount (paise)'};
-  typeSel.onchange();
-  $('#cm-cancel').onclick=()=>overlay.remove();
-  overlay.onclick=e=>{if(e.target===overlay)overlay.remove()};
-  $('#cm-save').onclick=async()=>{
-    const body={code:$('#cm-code').value.trim(),discount_amount:parseInt($('#cm-amount').value)||0,discount_type:$('#cm-type').value,max_discount:parseInt($('#cm-maxdisc').value)||0,min_cart:parseInt($('#cm-mincart').value)||0,max_uses:parseInt($('#cm-maxuses').value)||0,active:parseInt($('#cm-active').value),starts_at:$('#cm-starts').value||null,expires_at:$('#cm-expires').value||null};
-    if(!body.code){toast('Code required');return}
-    if(!body.discount_amount){toast('Discount required');return}
-    try{
-      if(existing)await api('/admin/coupons/'+existing.id,{method:'PUT',body:JSON.stringify(body)});
-      else await api('/admin/coupons',{method:'POST',body:JSON.stringify(body)});
-      overlay.remove();toast(existing?'Coupon updated':'Coupon created');loadPage('coupons');
-    }catch(e){toast(e.message)}
-  };
-}
-
+const period=(r,ends)=>r.starts_at||r[ends]?`${fmtDate(r.starts_at)} to ${r[ends]?fmtDate(r[ends]):'no end'}`:'Always';
+const uses=r=>r.current_uses+(r.max_uses>0?' of '+r.max_uses:'');
+const productNames=(slugs,options)=>!slugs.length||options.every(([s])=>slugs.includes(s))?'All products':slugs.map(s=>(options.find(o=>o[0]===s)||[s,s])[1]).join(', ');
 async function offersPage(el){
-  const offers=await api('/admin/offers');
-  const now=new Date();
-  const allProducts=['dark-monsoon','royal-zafran-rose','golden-ritual','golden-leaf','crystal-bloom','flora-silk'];
-  const productNames={'dark-monsoon':'Dark Monsoon','royal-zafran-rose':'Royal Zafran Rose','golden-ritual':'Golden Ritual','golden-leaf':'Golden Leaf','crystal-bloom':'Crystal Bloom','flora-silk':'Flora Silk'};
-  function offerStatus(o){
-    if(!o.active)return'<span class="badge grey">Inactive</span>';
-    if(o.starts_at&&new Date(o.starts_at)>now)return'<span class="badge yellow">Scheduled</span>';
-    if(o.ends_at&&new Date(o.ends_at)<now)return'<span class="badge red">Ended</span>';
-    return'<span class="badge green">Active</span>';
-  }
-  function offerDetail(o){
-    if(o.type==='bogo')return'Buy '+o.buy_qty+' Get '+o.get_qty+(o.get_discount_pct<100?' at '+o.get_discount_pct+'% off':' Free');
-    return'Pick '+o.pick_count+' for '+money(o.combo_price);
-  }
-  el.innerHTML=`<div class="topbar"><h2>Offers (${offers.length})</h2><div class="topbar-actions"><button class="btn btn-primary" id="add-combo">+ Combo Offer</button><button class="btn btn-gold" id="add-bogo">+ BOGO Offer</button></div></div><table><thead><tr><th>Title</th><th>Type</th><th>Details</th><th>Products</th><th>Status</th><th>Period</th><th>Usage</th><th></th></tr></thead><tbody>${offers.length?offers.map(o=>{let ep=[];try{ep=JSON.parse(o.eligible_products||'[]')}catch{}const epNames=ep.map(s=>productNames[s]||s);return'<tr><td><strong>'+esc(o.title)+'</strong><br><small style="color:var(--muted)">'+esc(o.description||'')+'</small></td><td><span class="badge '+(o.type==='bogo'?'blue':'yellow')+'">'+esc(o.type.toUpperCase())+'</span></td><td>'+offerDetail(o)+'</td><td><small>'+(ep.length===6?'All products':epNames.join(', '))+'</small></td><td>'+offerStatus(o)+'</td><td style="white-space:nowrap"><small>'+(o.starts_at?fmtDate(o.starts_at):'—')+'<br>to '+(o.ends_at?fmtDate(o.ends_at):'—')+'</small></td><td>'+o.current_uses+(o.max_uses>0?' / '+o.max_uses:'')+'</td><td style="white-space:nowrap"><button class="btn btn-sm btn-outline" data-edit-offer="'+o.id+'">Edit</button> <button class="btn btn-sm btn-outline" data-toggle-offer="'+o.id+'" data-active="'+o.active+'">'+(o.active?'Deactivate':'Activate')+'</button> <button class="btn btn-sm btn-danger" data-del-offer="'+o.id+'">Del</button></td></tr>'}).join(''):'<tr><td colspan="8" class="empty">No offers yet</td></tr>'}</tbody></table>`;
-  $$('[data-toggle-offer]',el).forEach(btn=>{btn.onclick=async()=>{const newVal=btn.dataset.active==='1'?0:1;try{await api('/admin/offers/'+btn.dataset.toggleOffer,{method:'PUT',body:JSON.stringify({active:newVal})});toast(newVal?'Offer activated':'Offer deactivated');loadPage('offers')}catch(e){toast(e.message)}}});
-  $$('[data-del-offer]',el).forEach(btn=>{btn.onclick=async()=>{if(!confirm('Delete this offer?'))return;try{await api('/admin/offers/'+btn.dataset.delOffer,{method:'DELETE'});toast('Offer deleted');loadPage('offers')}catch(e){toast(e.message)}}});
-  $$('[data-edit-offer]',el).forEach(btn=>{btn.onclick=()=>{const o=offers.find(x=>x.id==btn.dataset.editOffer);if(o)offerModal(o.type==='bogo'?'bogo':'combo',o)}});
-  $('#add-combo').onclick=()=>offerModal('combo',null);
-  $('#add-bogo').onclick=()=>offerModal('bogo',null);
+  const [rows,options]=await Promise.all([api('/admin/offers'),productOptions()]);
+  el.innerHTML=topbar(`Combo Offers (${rows.length})`,'<button class="btn btn-primary" data-new>+ New combo</button>')+'<p class="muted note">A live combo is applied automatically in the shopping bag. One combo applies per order, and customers always get whichever of combo or coupon saves them more.</p>'+table(['Name','Price','Products','Same fragrance twice','Used','Period','Status',''],rows.map(o=>`<tr><td><strong>${esc(o.title)}</strong><br><small>${esc(o.description)}</small></td><td>${o.pick_count} for ${money(o.combo_price)}</td><td><small>${esc(productNames(o.eligible_products,options))}</small></td><td>${o.allow_duplicates?'Allowed':'Not allowed'}</td><td>${uses(o)}</td><td>${period(o,'ends_at')}</td><td>${runState(o,'ends_at')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${o.id}">Edit</button><button class="btn btn-sm btn-outline" data-toggle="${o.id}">${o.active?'Turn off':'Turn on'}</button><button class="btn btn-sm btn-danger" data-del="${o.id}">Delete</button></td></tr>`),'No combo offers yet.');
+  const fields=[{k:'title',label:'Name shown to customers'},{k:'description',label:'Description'},{k:'pick_count',label:'Number of fragrances',type:'int',half:1},{k:'combo_price',label:'Combo price (₹)',type:'rupees',half:1},{k:'eligible_products',label:'Products that count',type:'products',options,hint:'With none ticked, every product counts.'},{k:'allow_duplicates',label:'Same fragrance may be used twice',type:'select',options:[[0,'No, all different'],[1,'Yes']],half:1},{k:'max_uses',label:'Total uses (0 = unlimited)',type:'int',half:1},{k:'starts_at',label:'Starts (empty = now)',type:'date',half:1},{k:'ends_at',label:'Ends (empty = never)',type:'date',half:1},{k:'active',label:'Turned on',type:'select',options:yesNo,half:1}];
+  $('[data-new]',el).onclick=()=>formModal('New combo offer',fields,{pick_count:2,allow_duplicates:0,active:0,max_uses:0,eligible_products:options.map(o=>o[0])},v=>api('/admin/offers','POST',v));
+  onRow(el,'edit',rows,o=>formModal(`Edit ${o.title}`,fields,o,v=>api('/admin/offers/'+o.id,'PUT',v)));
+  onRow(el,'toggle',rows,async(o,b)=>{if(await act(b,()=>api('/admin/offers/'+o.id,'PUT',{active:o.active?0:1}),o.active?'Offer turned off':'Offer turned on'))go('offers')});
+  onRow(el,'del',rows,removeRecord('/admin/offers',o=>o.title,'offers'));
+}
+async function couponsPage(el){
+  const [rows,options]=await Promise.all([api('/admin/coupons'),productOptions()]);
+  const worth=c=>c.discount_type==='percentage'?`${c.discount_amount}%${c.max_discount?` (up to ${money(c.max_discount)})`:''}`:money(c.discount_amount);
+  el.innerHTML=topbar(`Coupons (${rows.length})`,'<button class="btn btn-primary" data-new>+ New coupon</button>')+table(['Code','Discount','Minimum order','Products','Used','Visibility','Period','Status',''],rows.map(c=>`<tr><td><strong>${esc(c.code)}</strong><br><small>${esc(c.description)}</small></td><td>${worth(c)}</td><td>${c.min_cart?money(c.min_cart):'None'}</td><td><small>${esc(productNames(c.eligible_products,options))}${c.excluded_products.length?`<br>Not: ${esc(productNames(c.excluded_products,[...options,['','']]))}`:''}</small></td><td>${uses(c)}</td><td>${c.visibility==='public'?badge('Public','blue'):badge('Hidden')}</td><td>${period(c,'expires_at')}</td><td>${runState(c,'expires_at')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-edit="${c.id}">Edit</button><button class="btn btn-sm btn-danger" data-del="${c.id}">Delete</button></td></tr>`),'No coupons yet.');
+  const pct=v=>v.discount_type==='percentage';
+  const fields=[{k:'code',label:'Code',half:1},{k:'discount_type',label:'Type',type:'select',options:[['fixed','Fixed amount'],['percentage','Percentage']],half:1},{k:'fixed_amount',label:'Discount (₹)',type:'rupees',half:1,show:v=>!pct(v)},{k:'percent',label:'Discount (%)',type:'int',half:1,show:pct},{k:'max_discount',label:'Maximum discount (₹, 0 = no limit)',type:'rupees',half:1,show:pct},{k:'min_cart',label:'Minimum order (₹)',type:'rupees',half:1},{k:'max_uses',label:'Total uses (0 = unlimited)',type:'int',half:1},{k:'per_customer_limit',label:'Uses per customer (0 = unlimited)',type:'int',half:1},{k:'visibility',label:'Visibility',type:'select',options:[['hidden','Hidden: only people with the code'],['public','Public: shown in the shopping bag']],half:1},{k:'combo_mode',label:'With a combo offer',type:'select',options:[['outside_set','Only on items outside the combo'],['never','Never with a combo']],half:1},{k:'eligible_products',label:'Works on',type:'products',options,hint:'With none ticked, it works on every product.'},{k:'excluded_products',label:'Never works on',type:'products',options},{k:'starts_at',label:'Starts (empty = now)',type:'date',half:1},{k:'expires_at',label:'Ends (empty = never)',type:'date',half:1},{k:'description',label:'Description for customers'},{k:'display_order',label:'Position in list',type:'int',half:1},{k:'active',label:'Turned on',type:'select',options:yesNo,half:1}];
+  const open=c=>({...c,fixed_amount:pct(c)?0:c.discount_amount,percent:pct(c)?c.discount_amount:0});
+  const pack=({fixed_amount,percent,...v})=>({...v,discount_amount:pct(v)?percent:fixed_amount,max_discount:pct(v)?v.max_discount:0});
+  $('[data-new]',el).onclick=()=>formModal('New coupon',fields,{discount_type:'fixed',visibility:'hidden',combo_mode:'outside_set',active:0,min_cart:0,max_discount:0},v=>api('/admin/coupons','POST',pack(v)));
+  onRow(el,'edit',rows,c=>formModal(`Edit ${c.code}`,fields,open(c),v=>api('/admin/coupons/'+c.id,'PUT',pack(v))));
+  onRow(el,'del',rows,removeRecord('/admin/coupons',c=>c.code,'coupons'));
 }
 
-function offerModal(type,existing){
-  const allProducts=['dark-monsoon','royal-zafran-rose','golden-ritual','golden-leaf','crystal-bloom','flora-silk'];
-  const productNames={'dark-monsoon':'Dark Monsoon','royal-zafran-rose':'Royal Zafran Rose','golden-ritual':'Golden Ritual','golden-leaf':'Golden Leaf','crystal-bloom':'Crystal Bloom','flora-silk':'Flora Silk'};
-  let ep=[];try{ep=JSON.parse(existing?existing.eligible_products||'[]':'[]')}catch{}
-  let rp=[];try{rp=JSON.parse(existing?existing.reward_products||'[]':'[]')}catch{}
-  const isCombo=type==='combo';
-  const overlay=document.createElement('div');overlay.className='modal-overlay';
-  overlay.innerHTML=`<div class="modal" style="max-width:540px"><h3>${existing?'Edit':'New'} ${isCombo?'Combo':'BOGO'} Offer</h3><div class="form-group"><label>Title</label><input id="of-title" value="${existing?esc(existing.title):''}" placeholder="${isCombo?'e.g. Pick Any 2':'e.g. Buy 2 Get 1 Free'}"/></div><div class="form-group"><label>Description</label><input id="of-desc" value="${existing?esc(existing.description||''):''}" placeholder="${isCombo?'Choose any 2 fragrances at a special price':'Buy 2 get 1 free on selected fragrances'}"/></div>${isCombo?`<div class="form-row"><div class="form-group"><label>Pick Count</label><input id="of-pick" type="number" value="${existing?existing.pick_count:2}" min="1" max="6"/></div><div class="form-group"><label>Combo Price (paise)</label><input id="of-combo-price" type="number" value="${existing?existing.combo_price:''}" placeholder="259900"/></div></div>`:`<div class="form-row"><div class="form-group"><label>Buy Quantity</label><input id="of-buy-qty" type="number" value="${existing?existing.buy_qty:2}" min="1"/></div><div class="form-group"><label>Get Quantity</label><input id="of-get-qty" type="number" value="${existing?existing.get_qty:1}" min="1"/></div></div><div class="form-group"><label>Discount on Free Items (%)</label><input id="of-disc-pct" type="number" value="${existing?existing.get_discount_pct:100}" min="0" max="100" placeholder="100 = completely free"/></div>`}<div class="form-group"><label>Eligible Products</label><div id="of-products" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px">${allProducts.map(s=>'<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" value="'+s+'" class="of-prod-cb"'+(ep.length===0||ep.includes(s)?' checked':'')+'/> '+productNames[s]+'</label>').join('')}</div></div>${!isCombo?`<div class="form-group"><label>Reward Products (if different from eligible)</label><div id="of-reward-products" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:4px">${allProducts.map(s=>'<label style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer"><input type="checkbox" value="'+s+'" class="of-reward-cb"'+(rp.length===0||rp.includes(s)?' checked':'')+'/> '+productNames[s]+'</label>').join('')}</div></div>`:''}<div class="form-row"><div class="form-group"><label>Start Date</label><input id="of-start" type="datetime-local" value="${existing?toLocalDT(existing.starts_at):''}"/></div><div class="form-group"><label>End Date</label><input id="of-end" type="datetime-local" value="${existing?toLocalDT(existing.ends_at):''}"/></div></div><div class="form-row"><div class="form-group"><label>Max Uses (0=unlimited)</label><input id="of-maxuses" type="number" value="${existing?existing.max_uses:0}"/></div><div class="form-group"><label>Allow Duplicate Products</label><select id="of-dupes"><option value="0"${existing&&!existing.allow_duplicates?' selected':''}>No</option><option value="1"${!existing||existing.allow_duplicates?' selected':''}>Yes</option></select></div></div><div class="form-group"><label>Active</label><select id="of-active"><option value="1"${existing&&existing.active?' selected':(!existing?'':'')}>Yes</option><option value="0"${existing&&!existing.active?' selected':(!existing?' selected':'')}>No</option></select></div><div class="modal-actions"><button class="btn btn-outline" id="of-cancel">Cancel</button><button class="btn btn-primary" id="of-save">${existing?'Update':'Create'} Offer</button></div></div>`;
-  document.body.appendChild(overlay);
-  $('#of-cancel').onclick=()=>overlay.remove();
-  overlay.onclick=e=>{if(e.target===overlay)overlay.remove()};
-  $('#of-save').onclick=async()=>{
-    const eligibleProducts=[...$$('.of-prod-cb')].filter(c=>c.checked).map(c=>c.value);
-    const body={type,title:$('#of-title').value.trim(),description:$('#of-desc').value.trim(),eligible_products:eligibleProducts,allow_duplicates:parseInt($('#of-dupes').value),max_uses:parseInt($('#of-maxuses').value)||0,active:parseInt($('#of-active').value),starts_at:$('#of-start').value?new Date($('#of-start').value).toISOString():null,ends_at:$('#of-end').value?new Date($('#of-end').value).toISOString():null};
-    if(isCombo){body.pick_count=parseInt($('#of-pick').value)||2;body.combo_price=parseInt($('#of-combo-price').value)||0;}
-    else{body.buy_qty=parseInt($('#of-buy-qty').value)||2;body.get_qty=parseInt($('#of-get-qty').value)||1;body.get_discount_pct=parseInt($('#of-disc-pct').value)??100;const rewardProducts=[...$$('.of-reward-cb')].filter(c=>c.checked).map(c=>c.value);body.reward_products=rewardProducts;}
-    if(!body.title){toast('Title required');return}
-    if(isCombo&&!body.combo_price){toast('Combo price required');return}
-    if(!eligibleProducts.length){toast('Select at least one product');return}
-    try{
-      if(existing)await api('/admin/offers/'+existing.id,{method:'PUT',body:JSON.stringify(body)});
-      else await api('/admin/offers',{method:'POST',body:JSON.stringify(body)});
-      overlay.remove();toast(existing?'Offer updated':'Offer created');loadPage('offers');
-    }catch(e){toast(e.message)}
-  };
+/* ---------- Customers ---------- */
+async function reviewsPage(el){
+  const [rows,options]=await Promise.all([api('/admin/reviews'),productOptions().then(Object.fromEntries)]);
+  setCount('reviews',rows.filter(r=>!r.approved).length);
+  el.innerHTML=topbar(`Reviews (${rows.length})`)+'<p class="muted note">Reviews appear on the website only after you approve them. "Verified purchase" is set automatically when the order number matches a real paid order.</p>'+table(['Fragrance','Review','Order','Date','Status',''],rows.map(r=>`<tr><td>${esc(options[r.product_slug]||r.product_slug)}</td><td class="long"><strong>${esc(r.customer_name)}</strong> <span class="stars" aria-label="${r.rating} out of 5">${'★'.repeat(r.rating)}</span><br>${esc(r.text)}</td><td>${esc(r.order_number||'—')}<br>${r.verified_purchase?badge('Verified purchase','green'):badge('Not verified')}</td><td>${fmtDate(r.created_at)}</td><td>${r.approved?badge('On website','green'):badge('Waiting','yellow')}</td><td class="actions"><button class="btn btn-sm ${r.approved?'btn-outline':'btn-primary'}" data-approve="${r.id}">${r.approved?'Hide':'Approve'}</button><button class="btn btn-sm btn-danger" data-del="${r.id}">Delete</button></td></tr>`),'No reviews yet. They appear here when customers submit them on a product page.');
+  onRow(el,'approve',rows,async(r,b)=>{if(await act(b,()=>api('/admin/reviews/'+r.id,'PUT',{approved:r.approved?0:1}),r.approved?'Hidden from the website':'Now on the website'))go('reviews')});
+  onRow(el,'del',rows,removeRecord('/admin/reviews',r=>`the review by ${r.customer_name}`,'reviews'));
 }
-
-let leadsOffset=0;
+async function messagesPage(el){
+  const rows=await api('/admin/messages'),color={new:'yellow',read:'blue',replied:'green'};
+  setCount('messages',rows.filter(m=>m.status==='new').length);
+  el.innerHTML=topbar(`Messages (${rows.length})`)+table(['From','Message','Date','Status',''],rows.map(m=>`<tr><td><strong>${esc(m.name)}</strong><br><a href="mailto:${esc(encodeURIComponent(m.email).replace('%40','@'))}?subject=${esc(encodeURIComponent('Re: '+m.subject))}">${esc(m.email)}</a><br><small>${esc(m.phone)}</small></td><td class="long"><strong>${esc(m.subject)}</strong><br>${esc(m.message).replace(/\n/g,'<br>')}</td><td>${fmtDateTime(m.created_at)}</td><td>${badge(m.status,color[m.status])}</td><td class="actions"><select data-state="${m.id}" aria-label="Status">${['new','read','replied','archived'].map(s=>`<option${s===m.status?' selected':''}>${s}</option>`).join('')}</select><button class="btn btn-sm btn-danger" data-del="${m.id}">Delete</button></td></tr>`),'No messages yet. They appear here when someone uses the contact form.');
+  $$('[data-state]',el).forEach(s=>{s.onchange=async()=>{await act(s,()=>api('/admin/messages/'+s.dataset.state,'PUT',{status:s.value}),'Updated');go('messages')}});
+  onRow(el,'del',rows,removeRecord('/admin/messages',m=>`the message from ${m.name}`,'messages'));
+}
+async function subscribersPage(el){
+  const rows=await api('/admin/subscribers'),on=rows.filter(s=>s.status==='subscribed');
+  el.innerHTML=topbar(`Newsletter (${on.length} subscribed)`,'<button class="btn btn-outline" data-csv>Export CSV</button>')+table(['Email','Joined','Status',''],rows.map(s=>`<tr><td>${esc(s.email)}</td><td>${fmtDateTime(s.created_at)}</td><td>${s.status==='subscribed'?badge('Subscribed','green'):badge('Unsubscribed')}</td><td class="actions"><button class="btn btn-sm btn-outline" data-flip="${s.id}">${s.status==='subscribed'?'Unsubscribe':'Resubscribe'}</button><button class="btn btn-sm btn-danger" data-del="${s.id}">Delete</button></td></tr>`),'No subscribers yet.');
+  $('[data-csv]',el).onclick=()=>on.length?saveCSV([['Email','Joined'],...on.map(s=>[s.email,s.created_at])],'tsr-newsletter.csv'):toast('No subscribers to export');
+  onRow(el,'flip',rows,async(s,b)=>{if(await act(b,()=>api('/admin/subscribers/'+s.id,'PUT',{status:s.status==='subscribed'?'unsubscribed':'subscribed'}),'Updated'))go('subscribers')});
+  onRow(el,'del',rows,removeRecord('/admin/subscribers',s=>s.email,'subscribers'));
+}
+let leadsFrom=0;
 async function leadsPage(el){
-  const limit=50;
-  const data=await api('/admin/leads?limit='+limit+'&offset='+leadsOffset);
-  const leads=data.leads||[];
-  const total=data.total||0;
-  const pageNum=Math.floor(leadsOffset/limit)+1;
-  const totalPages=Math.ceil(total/limit)||1;
-  el.innerHTML=`<div class="topbar"><h2>Leads (${total})</h2><div style="display:flex;gap:8px"><button class="btn btn-outline" id="leads-export">Export CSV</button></div></div><table><thead><tr><th>Name</th><th>Phone</th><th>DOB</th><th>Source</th><th>Date</th><th></th></tr></thead><tbody>${leads.length?leads.map(l=>'<tr><td><strong>'+esc(l.name)+'</strong></td><td>'+esc(l.phone)+'</td><td>'+(l.dob||'—')+'</td><td>'+esc(l.source||'popup')+'</td><td>'+fmtDateTime(l.created_at)+'</td><td><button class="btn btn-sm btn-danger" data-del-lead="'+l.id+'">Delete</button></td></tr>').join(''):'<tr><td colspan="6" style="text-align:center;color:var(--muted);padding:32px">No leads collected yet</td></tr>'}</tbody></table>${total>limit?'<div style="display:flex;justify-content:center;align-items:center;gap:16px;margin-top:16px"><button class="btn btn-sm btn-outline" id="leads-prev"'+(leadsOffset===0?' disabled':'')+'>← Previous</button><span style="color:var(--muted);font-size:13px">Page '+pageNum+' of '+totalPages+'</span><button class="btn btn-sm btn-outline" id="leads-next"'+(leadsOffset+limit>=total?' disabled':'')+'>Next →</button></div>':''}`;
-  $$('[data-del-lead]',el).forEach(btn=>{btn.onclick=async()=>{if(!confirm('Delete this lead?'))return;try{await api('/admin/leads/'+btn.dataset.delLead,{method:'DELETE'});toast('Lead deleted');loadPage('leads')}catch(e){toast(e.message)}}});
-  const prevBtn=$('#leads-prev');if(prevBtn)prevBtn.onclick=()=>{leadsOffset=Math.max(0,leadsOffset-limit);loadPage('leads')};
-  const nextBtn=$('#leads-next');if(nextBtn)nextBtn.onclick=()=>{leadsOffset+=limit;loadPage('leads')};
-  $('#leads-export').onclick=async()=>{
-    try{
-      const all=await api('/admin/leads?limit=10000&offset=0');
-      const rows=all.leads||[];
-      if(!rows.length){toast('No leads to export');return}
-      let csv='Name,Phone,DOB,Source,Date\n';
-      rows.forEach(l=>{csv+='"'+esc(l.name)+'","'+esc(l.phone)+'","'+(l.dob||'')+'","'+esc(l.source||'popup')+'","'+(l.created_at||'')+'"\n'});
-      const blob=new Blob([csv],{type:'text/csv'});
-      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='tsr-leads-'+new Date().toISOString().slice(0,10)+'.csv';a.click();
-      toast('CSV downloaded');
-    }catch(e){toast(e.message)}
-  };
+  const size=50,{leads:rows,total}=await api(`/admin/leads?limit=${size}&offset=${leadsFrom}`);
+  el.innerHTML=topbar(`Leads (${total})`,'<button class="btn btn-outline" data-csv>Export CSV</button>')+table(['Name','Phone','Date of birth','Source','Date',''],rows.map(l=>`<tr><td><strong>${esc(l.name)}</strong></td><td>${esc(l.phone)}</td><td>${esc(l.dob||'—')}</td><td>${esc(l.source)}</td><td>${fmtDateTime(l.created_at)}</td><td class="actions"><button class="btn btn-sm btn-danger" data-del="${l.id}">Delete</button></td></tr>`),'No leads yet.')+(total>size?`<div class="pager"><button class="btn btn-sm btn-outline" data-step="${-size}"${leadsFrom?'':' disabled'}>&larr; Newer</button><span>${leadsFrom+1} to ${Math.min(total,leadsFrom+size)} of ${total}</span><button class="btn btn-sm btn-outline" data-step="${size}"${leadsFrom+size<total?'':' disabled'}>Older &rarr;</button></div>`:'');
+  $$('[data-step]',el).forEach(b=>{b.onclick=()=>{leadsFrom+=+b.dataset.step;go('leads')}});
+  $('[data-csv]',el).onclick=e=>act(e.target,async()=>{const all=[];while(all.length<total){const page=(await api(`/admin/leads?limit=200&offset=${all.length}`)).leads;if(!page.length)break;all.push(...page)}if(!all.length)throw new Error('No leads to export');saveCSV([['Name','Phone','Date of birth','Source','Date'],...all.map(l=>[l.name,l.phone,l.dob,l.source,l.created_at])],'tsr-leads.csv')},'Leads exported');
+  onRow(el,'del',rows,removeRecord('/admin/leads',l=>l.name,'leads'));
 }
 
+/* ---------- System ---------- */
 async function settingsPage(el){
-  el.innerHTML=`<div class="topbar"><h2>Settings</h2></div><div class="order-detail"><h3>Business Information</h3><div class="row"><span class="lbl">Business Email</span><span>thesixthritu@gmail.com</span></div><div class="row"><span class="lbl">GSTIN</span><span>24AJWPG1884D1Z2</span></div><div class="row"><span class="lbl">Website</span><span>https://tsr-zsaf.vercel.app</span></div></div><div class="order-detail"><h3>WhatsApp Widget</h3><div id="wa-settings"><p>Loading...</p></div></div><div class="order-detail"><h3>Instagram Feed</h3><div id="ig-settings"><p>Loading...</p></div></div><div class="order-detail"><h3>Environment Status</h3><p style="color:var(--muted);font-size:13px;margin-bottom:12px">These show whether key services are configured. Set values in Vercel Dashboard &rarr; Settings &rarr; Environment Variables.</p><div id="env-checks"><p>Checking...</p></div></div>`;
-  loadWaSettings();
-  loadIgSettings();
-  try{
-    const h=await api('/health');
-    let checks='<table><thead><tr><th>Service</th><th>Status</th></tr></thead><tbody>';
-    checks+='<tr><td>API</td><td><span class="badge green">Connected</span></td></tr>';
-    checks+='<tr><td>Database (Neon)</td><td><span class="badge green">Connected</span></td></tr>';
-    checks+='</tbody></table>';
-    checks+='<p style="margin-top:12px;color:var(--muted);font-size:12px">SMTP, Google Sheets, and GST configuration status is visible in server logs during cold start.</p>';
-    $('#env-checks').innerHTML=checks;
-  }catch(e){$('#env-checks').innerHTML='<p style="color:var(--red)">'+e.message+'</p>'}
-}
-async function loadIgSettings(){
-  const el=$('#ig-settings');
-  try{
-    const d=await api('/instagram/settings');
-    let html='<table style="margin-bottom:12px"><tbody>';
-    html+='<tr><td>Connection Status</td><td>'+(d.connected?'<span class="badge green">Connected</span>':'<span class="badge red">Not Connected</span>')+'</td></tr>';
-    html+='<tr><td>Feed Enabled</td><td>'+(d.enabled?'<span class="badge green">Enabled</span>':'<span class="badge grey">Disabled</span>')+'</td></tr>';
-    html+='<tr><td>Visible Posts</td><td>'+d.post_count+'</td></tr>';
-    html+='<tr><td>Cached Posts</td><td>'+d.cached_posts+'</td></tr>';
-    html+='<tr><td>Last Sync</td><td>'+(d.last_sync?new Date(d.last_sync).toLocaleString():'Never')+'</td></tr>';
-    html+='<tr><td>Last Sync Status</td><td>'+(d.last_sync_ok?'<span class="badge green">OK</span>':'<span class="badge red">Failed</span>')+'</td></tr>';
-    html+='</tbody></table>';
-    if(!d.connected){
-      html+='<p style="color:var(--muted);font-size:13px;margin-bottom:12px">Set <code>INSTAGRAM_ACCESS_TOKEN</code> and <code>INSTAGRAM_USER_ID</code> in Vercel Environment Variables to connect.</p>';
-    }
-    html+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">';
-    html+='<button class="btn btn-primary btn-sm" id="ig-toggle">'+(d.enabled?'Disable Feed':'Enable Feed')+'</button>';
-    html+='<button class="btn btn-gold btn-sm" id="ig-refresh">Refresh Feed</button>';
-    html+='<select id="ig-count" style="padding:4px 8px;border:1px solid var(--border);border-radius:var(--radius);font-size:12px;font-family:inherit">';
-    [3,4,6,9,12].forEach(n=>{html+='<option value="'+n+'"'+(d.post_count===n?' selected':'')+'>'+n+' posts</option>'});
-    html+='</select></div>';
-    el.innerHTML=html;
-    $('#ig-toggle').onclick=async()=>{try{await api('/instagram/settings',{method:'PUT',body:JSON.stringify({enabled:!d.enabled})});toast(d.enabled?'Instagram feed disabled':'Instagram feed enabled');loadIgSettings()}catch(e){toast(e.message)}};
-    $('#ig-refresh').onclick=async()=>{try{$('#ig-refresh').disabled=true;$('#ig-refresh').textContent='Refreshing...';const r=await api('/instagram/refresh',{method:'POST'});toast('Feed refreshed: '+r.count+' posts');loadIgSettings()}catch(e){toast(e.message);$('#ig-refresh').disabled=false;$('#ig-refresh').textContent='Refresh Feed'}};
-    $('#ig-count').onchange=async(e)=>{try{await api('/instagram/settings',{method:'PUT',body:JSON.stringify({post_count:parseInt(e.target.value)})});toast('Post count updated');loadIgSettings()}catch(e2){toast(e2.message)}};
-  }catch(e){el.innerHTML='<p style="color:var(--red)">'+e.message+'</p>'}
-}
-
-function loadWaSettings(){
-  const el=$('#wa-settings');
-  if(!el)return;
-  let cfg=JSON.parse(localStorage.getItem('tsr-wa-config')||'null')||{enabled:true,phone:'919157806069',greeting:'Need help? Chat with us! 👋',defaultMsg:'Hello The Sixth Ritu! I need some assistance with your fragrances or my order.',quickQuestions:true};
-  let html='<table style="margin-bottom:12px"><tbody>';
-  html+='<tr><td>Widget Status</td><td>'+(cfg.enabled?'<span class="badge green">Enabled</span>':'<span class="badge grey">Disabled</span>')+'</td></tr>';
-  html+='<tr><td>WhatsApp Number</td><td>+'+cfg.phone+'</td></tr>';
-  html+='<tr><td>Quick Questions</td><td>'+(cfg.quickQuestions?'<span class="badge green">Enabled</span>':'<span class="badge grey">Disabled</span>')+'</td></tr>';
-  html+='</tbody></table>';
-  html+='<div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">';
-  html+='<label style="font-size:12px;color:var(--muted)">WhatsApp Number (with country code, no +)</label>';
-  html+='<input type="text" id="wa-phone" value="'+cfg.phone+'" style="padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:13px;font-family:inherit;max-width:200px" pattern="[0-9]{10,15}"/>';
-  html+='<label style="font-size:12px;color:var(--muted)">Greeting Bubble Text</label>';
-  html+='<input type="text" id="wa-greet" value="'+(cfg.greeting||'').replace(/"/g,'&quot;')+'" style="padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:13px;font-family:inherit"/>';
-  html+='<label style="font-size:12px;color:var(--muted)">Default Chat Message</label>';
-  html+='<input type="text" id="wa-msg" value="'+(cfg.defaultMsg||'').replace(/"/g,'&quot;')+'" style="padding:6px 10px;border:1px solid var(--border);border-radius:var(--radius);font-size:13px;font-family:inherit"/>';
-  html+='</div>';
-  html+='<div style="display:flex;gap:8px;flex-wrap:wrap">';
-  html+='<button class="btn btn-primary btn-sm" id="wa-toggle">'+(cfg.enabled?'Disable Widget':'Enable Widget')+'</button>';
-  html+='<button class="btn btn-gold btn-sm" id="wa-save">Save Settings</button>';
-  html+='<button class="btn btn-sm" id="wa-qq-toggle" style="background:var(--bg);border:1px solid var(--border)">'+(cfg.quickQuestions?'Disable Quick Qs':'Enable Quick Qs')+'</button>';
-  html+='</div>';
-  el.innerHTML=html;
-  $('#wa-toggle').onclick=()=>{cfg.enabled=!cfg.enabled;localStorage.setItem('tsr-wa-config',JSON.stringify(cfg));toast(cfg.enabled?'WhatsApp widget enabled':'WhatsApp widget disabled');loadWaSettings()};
-  $('#wa-qq-toggle').onclick=()=>{cfg.quickQuestions=!cfg.quickQuestions;localStorage.setItem('tsr-wa-config',JSON.stringify(cfg));toast(cfg.quickQuestions?'Quick questions enabled':'Quick questions disabled');loadWaSettings()};
-  $('#wa-save').onclick=()=>{const phone=$('#wa-phone').value.replace(/[^0-9]/g,'');if(phone.length<10||phone.length>15){toast('Enter a valid phone number (10-15 digits)');return}cfg.phone=phone;cfg.greeting=$('#wa-greet').value.trim();cfg.defaultMsg=$('#wa-msg').value.trim();localStorage.setItem('tsr-wa-config',JSON.stringify(cfg));toast('WhatsApp settings saved');loadWaSettings()};
+  const d=await api('/admin/status');
+  setCount('settings',d.failed_jobs.length);
+  el.innerHTML=topbar('System')+`<section class="order-detail"><h4>Business</h4><div class="row"><span class="lbl">Email</span><span>thesixthritu@gmail.com</span></div><div class="row"><span class="lbl">GSTIN</span><span>24AJWPG1884D1Z2</span></div><div class="row"><span class="lbl">Website</span><span>www.thesixthritu.in</span></div></section><h3 class="sub">Connected services</h3>`+
+    table(['Service','Status'],[['Database',true],...d.services].map(([n,ok])=>`<tr><td>${esc(n)}</td><td>${ok?badge('Connected','green'):badge('Not set up','yellow')}</td></tr>`),'')+
+    '<h3 class="sub">Tasks that need attention</h3>'+table(['Task','Order','Problem','Date',''],d.failed_jobs.map(j=>`<tr><td>${esc(j.job_type.replace(/_/g,' '))}</td><td>${esc(j.order_number||'—')}</td><td class="long">${esc(j.error)}</td><td>${fmtDateTime(j.created_at)}</td><td class="actions"><button class="btn btn-sm btn-outline" data-done="${j.id}">Mark as dealt with</button></td></tr>`),'Nothing needs attention.');
+  onRow(el,'done',d.failed_jobs,async(j,b)=>{if(await act(b,()=>api('/admin/failed-jobs/'+j.id,'PUT',{}),'Cleared'))go('settings')});
 }
 render();
 </script>

@@ -1,5 +1,6 @@
 import db from './index.js';
 import bcrypt from 'bcryptjs';
+import { runSqlMigrations } from './migrate.js';
 
 export async function initDatabase() {
   const schemaCheck = await db.prepare(
@@ -295,21 +296,24 @@ export async function initDatabase() {
   await seedCoupons();
   await seedOffers();
   await seedCategories();
+  await runMigrations();
 }
 
+// Everything below seeds an empty database only. Restarts never touch admin accounts, prices, coupons or offers.
 async function seedAdmin() {
   const existing = await db.prepare('SELECT id FROM admins LIMIT 1').get();
   if (existing) return;
 
-  const email = process.env.ADMIN_EMAIL || 'admin@thesixthritu.com';
-  const password = process.env.ADMIN_PASSWORD || 'changeme123';
+  const email = process.env.ADMIN_EMAIL;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email || !password) return console.warn('No admin created: set ADMIN_EMAIL and ADMIN_PASSWORD');
   const hash = bcrypt.hashSync(password, 12);
 
   await db.prepare(
     'INSERT INTO admins (email, password_hash, name, role) VALUES (?, ?, ?, ?)'
   ).run(email, hash, 'Admin', 'super_admin');
 
-  console.log(`Seeded admin: ${email}`);
+  console.log('Seeded the first admin account');
 }
 
 async function seedProducts() {
@@ -343,10 +347,7 @@ async function runMigrations() {
     )
   `);
 
-  async function hasMigration(name) {
-    const row = await db.prepare('SELECT id FROM _migrations WHERE name = ?').get(name);
-    return !!row;
-  }
+  const applied = new Set((await db.prepare('SELECT name FROM _migrations').all()).map(r => r.name));
   async function markMigration(name) {
     await db.prepare('INSERT INTO _migrations (name) VALUES (?)').run(name);
   }
@@ -438,33 +439,11 @@ async function runMigrations() {
         await db.prepare("UPDATE coupons SET visibility = 'public', description = '₹200 off on orders above ₹1,499' WHERE code = 'TSR200'").run();
       }
     }},
-    // --- COMMERCIAL PRICING MIGRATIONS (deferred — only run with RUN_PRICING_MIGRATIONS=1) ---
-    { name: '011_product_prices_1499_to_1199', pricing: true, fn: async () => {
-      const priceCheck = await db.prepare('SELECT price FROM products WHERE slug = ? LIMIT 1').get('dark-monsoon');
-      if (priceCheck && priceCheck.price === 149900) {
-        await db.prepare('UPDATE products SET price = ?, updated_at = NOW() WHERE price = ?').run(119900, 149900);
-      }
-    }},
-    { name: '012_offer_prices_and_dates_v2', pricing: true, fn: async () => {
-      // Update Duo: price ₹2,599 → ₹2,249, clear expired dates
-      await db.prepare(
-        "UPDATE offers SET combo_price = 224900, starts_at = NULL, ends_at = NULL, active = 1, allow_duplicates = 0, updated_at = NOW() WHERE title = 'Pick Any 2' AND type = 'combo'"
-      ).run();
-      // Update Trio: price ₹3,699 → ₹3,249, clear expired dates
-      await db.prepare(
-        "UPDATE offers SET combo_price = 324900, starts_at = NULL, ends_at = NULL, active = 1, allow_duplicates = 0, updated_at = NOW() WHERE title = 'Pick Any 3' AND type = 'combo'"
-      ).run();
-    }},
   ];
 
-  const runPricing = process.env.RUN_PRICING_MIGRATIONS === '1';
 
   for (const m of migrations) {
-    if (await hasMigration(m.name)) continue;
-    if (m.pricing && !runPricing) {
-      console.log(`Migration deferred (pricing): ${m.name} — set RUN_PRICING_MIGRATIONS=1 to execute`);
-      continue;
-    }
+    if (applied.has(m.name)) continue;
     try {
       await m.fn();
       await markMigration(m.name);
@@ -474,35 +453,7 @@ async function runMigrations() {
     }
   }
 
-  await ensureAdmin();
-  await seedCoupons();
-  await seedOffers();
-  await seedCategories();
-}
-
-async function ensureAdmin() {
-  const email = process.env.ADMIN_EMAIL;
-  const password = process.env.ADMIN_PASSWORD;
-  if (!email || !password) return;
-
-  const existing = await db.prepare('SELECT id FROM admins WHERE email = ?').get(email);
-  if (existing) return;
-
-  const admins = await db.prepare('SELECT id, email FROM admins').all();
-  if (admins.length === 1 && admins[0].email === 'admin@thesixthritu.com') {
-    const hash = bcrypt.hashSync(password, 12);
-    await db.prepare('UPDATE admins SET email = ?, password_hash = ?, role = ? WHERE id = ?')
-      .run(email, hash, 'super_admin', admins[0].id);
-    console.log(`Updated default admin to ${email}`);
-    return;
-  }
-
-  if (admins.length === 0) {
-    const hash = bcrypt.hashSync(password, 12);
-    await db.prepare('INSERT INTO admins (email, password_hash, name, role) VALUES (?, ?, ?, ?)')
-      .run(email, hash, 'Admin', 'super_admin');
-    console.log(`Seeded admin: ${email}`);
-  }
+  await runSqlMigrations();
 }
 
 async function seedCoupons() {

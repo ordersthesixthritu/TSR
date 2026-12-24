@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import db from '../db/index.js';
+import { orderItems } from '../lib/catalogue.js';
 
 let transporter = null;
 
@@ -120,23 +121,11 @@ function formatPaise(paise) {
   return '₹' + (paise / 100).toLocaleString('en-IN', { minimumFractionDigits: 2 });
 }
 
-async function parseItems(itemsJson) {
-  try {
-    const items = JSON.parse(itemsJson);
-    const resolved = [];
-    for (const i of items) {
-      const product = await db.prepare('SELECT name, price FROM products WHERE slug = ?').get(i.slug);
-      resolved.push({ ...i, name: product?.name || i.slug, price: product?.price || 0 });
-    }
-    return resolved;
-  } catch { return []; }
-}
-
 export async function queueOrderConfirmation(order) {
-  const items = await parseItems(order.items);
+  const items = await orderItems(order);
   const itemRows = items.map(i =>
     `<tr>
-      <td style="padding:10px 16px;border-bottom:1px solid #e8e4dd;">${i.name}</td>
+      <td style="padding:10px 16px;border-bottom:1px solid #e8e4dd;">${esc(i.name)}</td>
       <td style="padding:10px 16px;border-bottom:1px solid #e8e4dd;text-align:center;">${i.qty}</td>
       <td style="padding:10px 16px;border-bottom:1px solid #e8e4dd;text-align:right;">${formatPaise(i.price * i.qty)}</td>
     </tr>`
@@ -203,7 +192,7 @@ export async function queueOrderConfirmation(order) {
 }
 
 export async function queueOwnerNotification(order) {
-  const items = await parseItems(order.items);
+  const items = await orderItems(order);
   const itemList = items.map(i => `${i.name} × ${i.qty}`).join(', ');
   const businessEmail = process.env.BUSINESS_EMAIL;
   if (!businessEmail) return;
